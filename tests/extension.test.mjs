@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
+import { registerLinguaCommands } from "../lib/commands.ts";
 import { displaySettingsPath } from "../lib/settings.ts";
 
 // Reviews write settings files; keep the machine's real agent settings untouched.
@@ -298,6 +299,35 @@ test("extension-injected messages are not reviewed", async () => {
   assert.equal(ctx.state.widgets.size, 0);
   assert.equal(logFileCount(logDir), 0);
 });
+
+for (const toggle of ["on", "off"]) {
+  test(`lingua:${toggle} warns without claiming success when the settings writer throws`, async () => {
+    const pi = createPi();
+    const ctx = createCtx(process.cwd());
+    const previousWidget = ["Existing review"];
+    if (toggle === "off") ctx.ui.setWidget(REVIEW_WIDGET_KEY, previousWidget);
+    const writes = [];
+    registerLinguaCommands(pi, {
+      persistSettings(changes) {
+        writes.push(...changes);
+        throw new Error("disk is read-only");
+      },
+      clearWidget: (ctx) => ctx.ui.setWidget(REVIEW_WIDGET_KEY, undefined),
+    });
+
+    await pi.state.commands.find((command) => command.name === `lingua:${toggle}`).handler("", ctx);
+
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].keyPath, "enabled");
+    assert.equal(writes[0].value, toggle === "on");
+    if (toggle === "off") assert.equal(ctx.state.widgets.get(REVIEW_WIDGET_KEY), previousWidget);
+    assert.equal(ctx.state.notifications.length, 1);
+    const [notification] = ctx.state.notifications;
+    assert.equal(notification.type, "warning");
+    assert.match(notification.message, /settings file could not be written.*disk is read-only/);
+    assert.doesNotMatch(notification.message, /review is (on|off)|new sessions|saved to/);
+  });
+}
 
 test("lingua:off stops review and clears the widget, lingua:on resumes", async () => {
   const pi = createPi();
