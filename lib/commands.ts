@@ -28,7 +28,6 @@ export interface LinguaCommandDeps {
   /** Writes values into Pi's settings files so the next session starts with them. */
   persistSettings(changes: readonly LinguaSettingsChange[], ctx: ExtensionCommandContext): SettingsWrite[];
   getLastReview(): PromptReview | undefined;
-  clearWidget(ctx: ExtensionCommandContext): void;
   appendDetail(review: PromptReview): void;
   runManualSinks(review: PromptReview, ctx: ExtensionCommandContext): Promise<SinkResult[]>;
   getStats(): LinguaStats;
@@ -136,13 +135,27 @@ export function formatStatus(input: StatusInput): string {
  * remembered as a positional argument at the prompt.
  */
 export function registerLinguaCommands(pi: ExtensionAPI, deps: LinguaCommandDeps): void {
-  function settingsNote(changes: readonly LinguaSettingsChange[], ctx: ExtensionCommandContext): SettingsWriteSummary {
+  function settingsNote(
+    changes: readonly LinguaSettingsChange[],
+    ctx: ExtensionCommandContext,
+  ): SettingsWriteSummary & { failed: boolean } {
     try {
-      return summarizeSettingsWrite(deps.persistSettings(changes, ctx), ctx.cwd);
+      return { ...summarizeSettingsWrite(deps.persistSettings(changes, ctx), ctx.cwd), failed: false };
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      return { text: `the settings file could not be written (${detail})`, warning: true };
+      return { text: `the settings file could not be written (${detail})`, warning: true, failed: true };
     }
+  }
+
+  function notifyToggle(state: "on" | "off", saved: ReturnType<typeof settingsNote>, ctx: ExtensionCommandContext) {
+    if (saved.failed) {
+      ctx.ui.notify(`Could not turn pi-lingua review ${state}: ${saved.text}.`, "warning");
+      return;
+    }
+    ctx.ui.notify(
+      `pi-lingua review is ${state}, in this session and in new sessions (${saved.text}).`,
+      saved.warning ? "warning" : "info",
+    );
   }
 
   pi.registerCommand("lingua:last", {
@@ -183,12 +196,8 @@ export function registerLinguaCommands(pi: ExtensionAPI, deps: LinguaCommandDeps
   pi.registerCommand("lingua:off", {
     description: LINGUA_COMMANDS[2].description,
     handler: async (_args, ctx) => {
-      deps.clearWidget(ctx);
       const saved = settingsNote([{ keyPath: "enabled", value: false }], ctx);
-      ctx.ui.notify(
-        `pi-lingua review is off, in this session and in new sessions (${saved.text}).`,
-        saved.warning ? "warning" : "info",
-      );
+      notifyToggle("off", saved, ctx);
     },
   });
 
@@ -197,10 +206,7 @@ export function registerLinguaCommands(pi: ExtensionAPI, deps: LinguaCommandDeps
     handler: async (_args, ctx) => {
       // Write the shared preference; project blocks never override it.
       const saved = settingsNote([{ keyPath: "enabled", value: true, targets: "all" }], ctx);
-      ctx.ui.notify(
-        `pi-lingua review is on, in this session and in new sessions (${saved.text}).`,
-        saved.warning ? "warning" : "info",
-      );
+      notifyToggle("on", saved, ctx);
     },
   });
 

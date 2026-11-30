@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 This project follows semantic versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- Warn when `/lingua:on` or `/lingua:off` cannot save the review setting, and leave the current
+  widget visible when `/lingua:off` fails.
+
 ## [0.6.5] - 2026-11-08
 
 ### Fixed

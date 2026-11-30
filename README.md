@@ -115,6 +115,8 @@ the current session.
 `/lingua:off`, `/lingua:on`, `/lingua:model`, and `/lingua:effort` save what you chose, so the next
 session starts from it. [Where those writes land](#where-a-commands-change-is-saved) is explained
 below.
+If `/lingua:on` or `/lingua:off` cannot write the settings file, it warns instead of reporting
+success. A failed `/lingua:off` leaves the current review widget visible.
 
 `/lingua:last` writes a transcript entry, not a message. It is rendered for you and is **not** sent to
 the model, so asking for a review never costs context.

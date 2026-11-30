@@ -273,9 +273,6 @@ export default function (pi: ExtensionAPI) {
     isEnabled: (ctx) => isEnabled(ctx),
     persistSettings,
     getLastReview: () => lastReview,
-    clearWidget: (ctx) => {
-      if (ctx.hasUI) ctx.ui.setWidget(REVIEW_WIDGET_KEY, undefined);
-    },
     appendDetail: (review) => {
       pi.appendEntry(REVIEW_ENTRY_TYPE, review);
     },
