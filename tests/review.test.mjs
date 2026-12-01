@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { extractAssistantText, extractJsonObject, parseReviewResponse, buildReviewerPrompt } =
-  await import("../lib/review.ts");
+const {
+  extractAssistantText,
+  extractJsonObject,
+  parseReviewResponse,
+  buildReviewerPrompt,
+  MAX_NOTE_LENGTH,
+  MAX_RENDERING_LENGTH,
+} = await import("../lib/review.ts");
 const { createDefaultConfig } = await import("../lib/config.ts");
+const { renderReviewLogSection } = await import("../lib/sinks/markdown-log.ts");
 
 const config = createDefaultConfig();
 
@@ -162,4 +169,129 @@ test("extractAssistantText joins text blocks and skips thinking", () => {
     ],
   });
   assert.equal(text, '{"rendering":"ok"}');
+});
+
+const EMOJI = "\u{1F600}";
+const REPLACEMENT_CHARACTER = "\uFFFD";
+
+/** Reports any unpaired surrogate in `text`, both directions. */
+function unpairedSurrogates(text) {
+  const found = [];
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    const isHigh = code >= 0xd800 && code <= 0xdbff;
+    const isLow = code >= 0xdc00 && code <= 0xdfff;
+    if (isHigh) {
+      const next = text.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) found.push(index);
+    } else if (isLow) {
+      const previous = index === 0 ? Number.NaN : text.charCodeAt(index - 1);
+      if (!(previous >= 0xd800 && previous <= 0xdbff)) found.push(index);
+    }
+  }
+  return found;
+}
+
+/** `prefix + emoji` sized so the clamp boundary lands between the two surrogate units. */
+function textCutInsideEmoji(units) {
+  return `${"a".repeat(units - 2)}${EMOJI}`;
+}
+
+test("a rendering clamped at MAX_RENDERING_LENGTH never keeps a lone high surrogate", () => {
+  const raw = JSON.stringify({ rendering: textCutInsideEmoji(MAX_RENDERING_LENGTH + 1) });
+  const review = parseReviewResponse(raw, { prompt: "x", language: "target", config });
+
+  assert.ok(review);
+  assert.deepEqual(unpairedSurrogates(review.rendering), []);
+  assert.ok(review.rendering.length <= MAX_RENDERING_LENGTH);
+  assert.equal(review.rendering.length, MAX_RENDERING_LENGTH - 1, "the split emoji is dropped whole");
+  assert.equal(review.rendering, "a".repeat(MAX_RENDERING_LENGTH - 1));
+});
+
+test("a rendering of exactly MAX_RENDERING_LENGTH units is returned verbatim", () => {
+  const rendering = `${"a".repeat(MAX_RENDERING_LENGTH - 2)}${EMOJI}`;
+  const review = parseReviewResponse(JSON.stringify({ rendering }), {
+    prompt: "x",
+    language: "target",
+    config,
+  });
+
+  assert.ok(review);
+  assert.equal(review.rendering, rendering);
+  assert.deepEqual(unpairedSurrogates(review.rendering), []);
+});
+
+test("a clamped note never keeps a lone high surrogate", () => {
+  const raw = JSON.stringify({ rendering: "ok", note: textCutInsideEmoji(MAX_NOTE_LENGTH + 1) });
+  const review = parseReviewResponse(raw, { prompt: "x", language: "target", config });
+
+  assert.ok(review);
+  assert.deepEqual(unpairedSurrogates(review.note), []);
+  assert.equal(review.note, "a".repeat(MAX_NOTE_LENGTH - 1));
+  assert.equal(review.note.length, MAX_NOTE_LENGTH - 1);
+});
+
+test("a short note is returned verbatim", () => {
+  const note = `前置が自然 ${EMOJI}`;
+  const review = parseReviewResponse(JSON.stringify({ rendering: "ok", note }), {
+    prompt: "x",
+    language: "target",
+    config,
+  });
+
+  assert.ok(review);
+  assert.equal(review.note, note);
+  assert.deepEqual(unpairedSurrogates(review.note), []);
+});
+
+test("clamped changes never keep a lone high surrogate on either side", () => {
+  const raw = JSON.stringify({
+    rendering: "ok",
+    changes: [
+      { from: textCutInsideEmoji(401), to: textCutInsideEmoji(401) },
+    ],
+  });
+  const review = parseReviewResponse(raw, { prompt: "x", language: "target", config });
+
+  assert.ok(review);
+  assert.equal(review.changes.length, 1);
+  for (const change of review.changes) {
+    assert.deepEqual(unpairedSurrogates(change.from), []);
+    assert.deepEqual(unpairedSurrogates(change.to), []);
+    assert.ok(change.from.length <= 400);
+    assert.ok(change.to.length <= 400);
+    assert.equal(change.from, "a".repeat(399));
+    assert.equal(change.to, "a".repeat(399));
+  }
+});
+
+test("clamped vocabulary never keeps a lone high surrogate in from, to or gloss", () => {
+  const raw = JSON.stringify({
+    rendering: "ok",
+    vocabulary: [{ from: textCutInsideEmoji(81), to: textCutInsideEmoji(81), gloss: textCutInsideEmoji(121) }],
+  });
+  const review = parseReviewResponse(raw, { prompt: "x", language: "target", config });
+
+  assert.ok(review);
+  assert.equal(review.vocabulary.length, 1);
+  const [item] = review.vocabulary;
+  assert.deepEqual(unpairedSurrogates(item.from), []);
+  assert.deepEqual(unpairedSurrogates(item.to), []);
+  assert.deepEqual(unpairedSurrogates(item.gloss ?? ""), []);
+  assert.equal(item.from, "a".repeat(79));
+  assert.equal(item.to, "a".repeat(79));
+  assert.equal(item.gloss, "a".repeat(119));
+});
+
+test("the review log section of a clamped review has no replacement character", () => {
+  const rendering = textCutInsideEmoji(MAX_RENDERING_LENGTH + 1);
+  const review = parseReviewResponse(
+    JSON.stringify({ rendering, note: textCutInsideEmoji(MAX_NOTE_LENGTH + 1) }),
+    { prompt: "x", language: "target", config, createdAt: "2026-12-01T06:00:00.000Z" },
+  );
+
+  assert.ok(review);
+  const section = renderReviewLogSection(review);
+  assert.equal(section.includes(REPLACEMENT_CHARACTER), false);
+  assert.deepEqual(unpairedSurrogates(section), []);
 });
