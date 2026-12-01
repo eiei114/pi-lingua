@@ -149,11 +149,33 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+function isHighSurrogate(code: number): boolean {
+  return code >= 0xd800 && code <= 0xdbff;
+}
+
+function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff;
+}
+
+/**
+ * Largest end index <= `end` that does not split a surrogate pair of `value`.
+ *
+ * `slice(0, maxLength)` counts UTF-16 code units, so a limit that lands between the two units of an
+ * emoji keeps the high surrogate and drops the low one. That lone surrogate is valid in memory but
+ * is written as U+FFFD wherever the review is persisted as UTF-8 (the daily log, the widget), so the
+ * cutoff steps back one unit and drops the whole emoji instead.
+ */
+function safeEnd(value: string, end: number): number {
+  if (end <= 0) return 0;
+  if (end >= value.length) return value.length;
+  return isHighSurrogate(value.charCodeAt(end - 1)) && isLowSurrogate(value.charCodeAt(end)) ? end - 1 : end;
+}
+
 function asText(value: unknown, maxLength: number): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   if (!trimmed) return undefined;
-  return trimmed.length > maxLength ? trimmed.slice(0, maxLength) : trimmed;
+  return trimmed.length > maxLength ? trimmed.slice(0, safeEnd(trimmed, maxLength)) : trimmed;
 }
 
 export const MAX_CHANGES = 2;
