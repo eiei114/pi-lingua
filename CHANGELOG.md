@@ -8,6 +8,10 @@ This project follows semantic versioning.
 
 ### Fixed
 
+- Treat `~~~` fenced blocks (with or without an info string, including unterminated fences) and
+  indented code blocks as code in prompt eligibility, so code-only prompts are skipped locally
+  with reason `code` instead of costing a reviewer model call. Prose containing `~~strikethrough~~`
+  or a lone `~` is still measured normally.
 - Warn when `/lingua:on` or `/lingua:off` cannot save the review setting, and leave the current
   widget visible when `/lingua:off` fails.
 
