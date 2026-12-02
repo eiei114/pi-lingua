@@ -54,6 +54,64 @@ test("code-only input is skipped", () => {
   assert.equal(result.reason, "code");
 });
 
+test("a tilde-fenced code block is skipped as code", () => {
+  const result = evaluate("~~~ts\nconst value = compute(input);\n~~~");
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "code");
+});
+
+test("a tilde fence with an info string is skipped as code", () => {
+  const result = evaluate("~~~sh\nnpm run ci\n~~~");
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "code");
+});
+
+test("an unterminated tilde fence runs to the end of the input", () => {
+  const result = evaluate("~~~ts\nconst value = compute(input);");
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "code");
+});
+
+test("a closing fence with fewer tildes than the opening fence does not end the block", () => {
+  const result = evaluate("~~~~ts\nconst a = 1;\n~~~\nconst b = 2;\n~~~~");
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "code");
+});
+
+test("an indented code block is skipped as code", () => {
+  const result = evaluate("    const value = compute(input);\n    return value;");
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "code");
+});
+
+test("a tab-indented code block is skipped as code", () => {
+  const result = evaluate("\tconst value = compute(input);\n\treturn value;");
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "code");
+});
+
+test("an indented line right after prose is not a code block", () => {
+  const result = evaluate("please fix\n    the login flow");
+  assert.equal(result.eligible, true);
+  assert.equal(result.language, "target");
+});
+
+test("prose next to a tilde fence stays eligible", () => {
+  const prompt = "please fix the login flow\n~~~ts\nconst a = 1;\n~~~";
+  const prose = buildProseText(prompt);
+  assert.match(prose, /please fix the login flow/);
+  assert.doesNotMatch(prose, /const a/);
+  const result = evaluate(prompt);
+  assert.equal(result.eligible, true);
+  assert.equal(result.language, "target");
+});
+
+test("strikethrough and a lone tilde path prefix still count as prose", () => {
+  const result = evaluate("please fix the ~~broken~~ login flow in ~/project");
+  assert.equal(result.eligible, true);
+  assert.equal(result.language, "target");
+});
+
 test("an English prompt is eligible and classified as the target language", () => {
   const result = evaluate("fix the bug of login");
   assert.equal(result.eligible, true);

@@ -20,13 +20,53 @@ export type EligibilityResult =
   | { eligible: false; language: PromptLanguage; reason: EligibilitySkipReason; detail: string };
 
 const FENCED_BLOCK = /```[\s\S]*?```/g;
+const TILDE_FENCE_OPEN = /^~{3,}/;
+const TILDE_FENCE_CLOSE = /^(~{3,})[ \t]*$/;
+const INDENTED_CODE = /^(?: {4}|\t)/;
 const INLINE_CODE = /`[^`\n]*`/g;
 const URL_LIKE = /\b(?:https?:\/\/|www\.)\S+/gi;
 const WORD_LIKE = /[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu;
 
+/**
+ * Removes the two CommonMark code forms the inline regexes cannot see: `~~~` fenced blocks
+ * (a closing line needs at least as many tildes as the opening line; an unterminated fence runs
+ * to the end of the input) and indented code blocks (four spaces or a tab after a blank line or
+ * the start of input, plus their indented continuation lines). Line-based and single-pass so it
+ * stays cheap and never throws.
+ */
+function stripCodeBlocks(text: string): string {
+  const kept: string[] = [];
+  let openTildes = 0;
+  let afterBlank = true;
+  let inIndentedBlock = false;
+  for (const line of text.split("\n")) {
+    if (openTildes > 0) {
+      const close = TILDE_FENCE_CLOSE.exec(line);
+      if (close && close[1].length >= openTildes) {
+        openTildes = 0;
+      }
+      continue;
+    }
+    const open = TILDE_FENCE_OPEN.exec(line);
+    if (open) {
+      openTildes = open[0].length;
+      inIndentedBlock = false;
+      continue;
+    }
+    if (INDENTED_CODE.test(line) && (afterBlank || inIndentedBlock)) {
+      inIndentedBlock = true;
+      continue;
+    }
+    inIndentedBlock = false;
+    afterBlank = line.trim() === "";
+    kept.push(line);
+  }
+  return kept.join("\n");
+}
+
 /** Removes the parts of a prompt that are code or references rather than prose. */
 export function stripNonProse(text: string): string {
-  return text
+  return stripCodeBlocks(text)
     .replace(FENCED_BLOCK, " ")
     .replace(INLINE_CODE, " ")
     .replace(URL_LIKE, " ")
@@ -79,7 +119,8 @@ export function evaluateEligibility(text: string, config: LinguaConfig): Eligibi
     };
   }
 
-  const prose = buildProseText(raw);
+  // Use the untrimmed text so leading indentation (an indented code block) survives.
+  const prose = buildProseText(text);
   if (!prose) {
     return { eligible: false, language: "unknown", reason: "code", detail: "no prose left after removing code" };
   }
