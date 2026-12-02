@@ -169,7 +169,6 @@ class PiRpcProcess {
       PI_CODING_AGENT_DIR: agentDir,
       PI_CODING_AGENT_SESSION_DIR: join(agentDir, "sessions"),
       PI_OFFLINE: "1",
-      PI_TELEMETRY: "0",
     };
     const args = [
       piCli,
@@ -715,7 +714,6 @@ async function runHostShellCase(environment) {
     PI_CODING_AGENT_DIR: environment.agentDir,
     PI_CODING_AGENT_SESSION_DIR: join(environment.agentDir, "sessions"),
     PI_OFFLINE: "1",
-    PI_TELEMETRY: "0",
   };
   let file;
   let args;
