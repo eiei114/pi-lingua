@@ -6,6 +6,8 @@ This project follows semantic versioning.
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-02
+
 ### Fixed
 
 - Treat `~~~` fenced blocks (with or without an info string, including unterminated fences) and

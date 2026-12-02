@@ -3,7 +3,7 @@
 > Living roadmap for `pi-lingua`. Update it whenever a release ships, a major item is resolved, or
 > the seed backlog is exhausted.
 
-Status snapshot date: **2026-11-19**.
+Status snapshot date: **2026-12-02**.
 
 ---
 
@@ -11,9 +11,9 @@ Status snapshot date: **2026-11-19**.
 
 | Aspect | State |
 |---|---|
-| Version | `0.6.5` |
+| Version | `0.6.6` |
 | Published to npm | published via npm Trusted Publishing (`auto-release.yml` → `publish.yml`, both manual `workflow_dispatch`) |
-| Stage | v1 implementation complete; `0.6.5` published to npm |
+| Stage | v1 implementation complete; `0.6.6` prepared in the repository, npm release pending |
 | Language pairs | target / native configured by settings; English and Japanese are the defaults |
 | Sinks | `markdown-log` (auto), `anki` (manual) |
 
