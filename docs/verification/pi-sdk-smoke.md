@@ -34,11 +34,27 @@ outside JSON Schema no longer enforce tool arguments, and loosely typed values m
 be coerced before validation. The pi-ai npm package also no longer re-exports
 TypeBox. pi-lingua does not define tool argument schemas or use TypeBox/`StringEnum`,
 so neither change requires a source migration. The
-existing public peer dependency wildcards remain unchanged. The exact SDK 1.5.2
+existing public peer dependency wildcards remain unchanged. The exact SDK 1.7.0
 development pins typecheck this package's used APIs, and the actual-host smoke
 verifies only the five paths listed below. The interactive `/lingua:model` and
 `/lingua:effort` selectors are covered by typecheck and unit tests, not by the
 actual-host smoke.
+
+[Pi v1.7.0](https://github.com/earendil-works/pi/releases/tag/v1.7.0) removes install
+telemetry: the `/api/report-install` report, the `enableInstallTelemetry` setting
+(`SettingsManager.getEnableInstallTelemetry()` / `setEnableInstallTelemetry()`), and the
+`PI_TELEMETRY` environment variable.
+[Pi v1.6.1](https://github.com/earendil-works/pi/releases/tag/v1.6.1) replaced
+`showCacheMissNotices` with one setting per transcript notice and removed
+`SettingsManager.getShowCacheMissNotices()` / `setShowCacheMissNotices()`. pi-lingua never
+calls `SettingsManager`: `lib/settings.ts` reads and writes only its own `pi-lingua` block
+in the settings files under `getAgentDir()`, and `enableInstallTelemetry`,
+`getShowCacheMissNotices`, and `PI_TELEMETRY` appear nowhere in `lib/`, `extensions/`, or
+`tests/`. Neither removal changes published behaviour, so no source migration is needed.
+The one stale reference was this harness exporting `PI_TELEMETRY=0` to its child
+processes; 1.7.0 ignores the variable and reports nothing, so the harness no longer sets
+it. Isolation still comes from `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`,
+`PI_OFFLINE=1`, and `--offline`, all of which 1.7.0 supports.
 
 The five cases verify:
 

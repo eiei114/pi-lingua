@@ -6,6 +6,13 @@ This project follows semantic versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- Verify pi-lingua against Pi SDK 1.7.0 while preserving the public peer dependency ranges. Pi 1.7.0
+  removes install telemetry (`PI_TELEMETRY` and the `enableInstallTelemetry` setting) and 1.6.1
+  removes `SettingsManager.getShowCacheMissNotices()`; pi-lingua uses neither, so the only change is
+  that the SDK smoke harness no longer exports the ignored `PI_TELEMETRY=0` to its Pi processes.
+
 ## [0.6.6] - 2026-12-02
 
 ### Fixed
