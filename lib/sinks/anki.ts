@@ -14,13 +14,30 @@ export const ANKI_SINK_ID = "anki";
 export const ANKI_CONNECT_TIMEOUT_MS = 2500;
 export const ANKI_MODEL_NAME = "Basic";
 
+/**
+ * One TSV cell. A tab or a newline inside a model-written field or a configured deck name would
+ * shift every later column and split the card over two lines, so each run collapses to one space
+ * and the cell is trimmed. The rest of the text is kept as written.
+ */
+function tsvCell(value: string): string {
+  return value.replace(/[\t\r\n]+/g, " ").trim();
+}
+
 /** Tab-separated columns Anki's file importer maps to Front / Back / Tags. */
 export function renderAnkiTsvRows(review: PromptReview, deck: string): string {
-  const tags = ["pi-lingua", review.targetLanguageTag, review.createdAt.slice(0, 10)]
-    .filter(Boolean)
-    .join(" ");
+  const tags = tsvCell(
+    ["pi-lingua", review.targetLanguageTag, review.createdAt.slice(0, 10)]
+      .filter(Boolean)
+      .join(" "),
+  );
+  const deckCell = tsvCell(deck);
   return review.vocabulary
-    .map((item) => `${item.from}\t${item.to}${item.gloss ? ` (${item.gloss})` : ""}\t${tags}\t${deck}`)
+    .map((item) => {
+      const to = tsvCell(item.to);
+      const gloss = item.gloss ? tsvCell(item.gloss) : "";
+      const back = gloss ? `${to} (${gloss})` : to;
+      return [tsvCell(item.from), back, tags, deckCell].join("\t");
+    })
     .join("\n");
 }
 

@@ -11,9 +11,9 @@ Status snapshot date: **2026-12-04**.
 
 | Aspect | State |
 |---|---|
-| Version | `0.6.7` |
+| Version | `0.6.8` |
 | Published to npm | published via npm Trusted Publishing (`auto-release.yml` → `publish.yml`, both manual `workflow_dispatch`) |
-| Stage | v1 implementation complete; `0.6.7` prepared in the repository, npm release pending |
+| Stage | v1 implementation complete; `0.6.8` prepared in the repository, npm release pending |
 | Language pairs | target / native configured by settings; English and Japanese are the defaults |
 | Sinks | `markdown-log` (auto), `anki` (manual) |
 
