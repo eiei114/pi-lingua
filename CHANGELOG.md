@@ -6,12 +6,25 @@ This project follows semantic versioning.
 
 ## [Unreleased]
 
+## [0.6.7] - 2026-12-04
+
 ### Changed
 
 - Verify pi-lingua against Pi SDK 1.7.0 while preserving the public peer dependency ranges. Pi 1.7.0
   removes install telemetry (`PI_TELEMETRY` and the `enableInstallTelemetry` setting) and 1.6.1
   removes `SettingsManager.getShowCacheMissNotices()`; pi-lingua uses neither, so the only change is
   that the SDK smoke harness no longer exports the ignored `PI_TELEMETRY=0` to its Pi processes.
+
+### Fixed
+
+- Strip multi-backtick inline code spans (`` ``code`` `` and longer backtick runs) in prompt
+  eligibility using CommonMark's backtick-run rule, so a code-only prompt pasted with double
+  backticks is skipped locally with reason `code` instead of costing a reviewer model call.
+  Unmatched backtick runs stay literal text, and single-backtick behaviour is unchanged.
+- Keep an unmatched backtick run out of the fenced-block pass, so prose between unequal runs (as in
+  `` Please review ````important words``` now ``) stays measurable instead of being read as a fence.
+- Treat a CRLF blank line as a blank line, so a Windows checkout measures a multi-backtick span across
+  one newline exactly as the same input does with LF and blocks it only on a real blank line.
 
 ## [0.6.6] - 2026-12-02
 

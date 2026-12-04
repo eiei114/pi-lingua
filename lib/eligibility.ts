@@ -19,11 +19,9 @@ export type EligibilityResult =
   | { eligible: true; language: "target" | "native"; reason: "eligible"; detail: string }
   | { eligible: false; language: PromptLanguage; reason: EligibilitySkipReason; detail: string };
 
-const FENCED_BLOCK = /```[\s\S]*?```/g;
 const TILDE_FENCE_OPEN = /^~{3,}/;
 const TILDE_FENCE_CLOSE = /^(~{3,})[ \t]*$/;
 const INDENTED_CODE = /^(?: {4}|\t)/;
-const INLINE_CODE = /`[^`\n]*`/g;
 const URL_LIKE = /\b(?:https?:\/\/|www\.)\S+/gi;
 const WORD_LIKE = /[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu;
 
@@ -64,11 +62,165 @@ function stripCodeBlocks(text: string): string {
   return kept.join("\n");
 }
 
+/**
+ * Removes backtick fenced blocks while leaving an unmatched backtick run in place for the inline
+ * pass. A fence opens on a run of three or more backticks and is closed by the next run at least as
+ * long (CommonMark's rule); the unanchored form keeps the historical behaviour for a fence that
+ * touches prose. Runs are paired through a next-greater-or-equal stack, so this stays linear and
+ * never has to rescan.
+ */
+function stripBacktickFences(text: string): string {
+  const { runStarts, runEnds, runLengths } = collectBacktickRuns(text);
+  const closers = nextAtLeastLength(runLengths);
+  let out = "";
+  let copied = 0;
+  let i = 0;
+  while (i < runStarts.length) {
+    const closer = closers[i];
+    if (runLengths[i] >= 3 && closer !== -1) {
+      out += text.slice(copied, runStarts[i]) + " ";
+      copied = runEnds[closer];
+      i = closer + 1;
+      continue;
+    }
+    i++;
+  }
+  return out + text.slice(copied);
+}
+
+interface BacktickRuns {
+  runStarts: number[];
+  runEnds: number[];
+  runLengths: number[];
+}
+
+/** One pass over the text, collecting every maximal backtick run. */
+function collectBacktickRuns(text: string): BacktickRuns {
+  const runStarts: number[] = [];
+  const runEnds: number[] = [];
+  const runLengths: number[] = [];
+  for (const run of text.matchAll(/`+/g)) {
+    runStarts.push(run.index);
+    runEnds.push(run.index + run[0].length);
+    runLengths.push(run[0].length);
+  }
+  return { runStarts, runEnds, runLengths };
+}
+
+/** For each run, the index of the next run at least as long, or -1. Monotonic stack, linear. */
+function nextAtLeastLength(runLengths: number[]): number[] {
+  const next = new Array<number>(runLengths.length).fill(-1);
+  const pending: number[] = [];
+  for (let i = runLengths.length - 1; i >= 0; i--) {
+    while (pending.length > 0 && runLengths[pending[pending.length - 1]] < runLengths[i]) {
+      pending.pop();
+    }
+    next[i] = pending.length > 0 ? pending[pending.length - 1] : -1;
+    pending.push(i);
+  }
+  return next;
+}
+
+/**
+ * Index of the first entry >= target, or positions.length when there is none.
+ */
+function lowerBound(positions: number[], target: number): number {
+  let lo = 0;
+  let hi = positions.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (positions[mid] < target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * Line breaks as (start, end) pairs, so CRLF counts as one break instead of an empty line between
+ * its own halves. A CRLF checkout passes "\r\n" through here.
+ */
+function collectLineBreaks(text: string): { starts: number[]; ends: number[] } {
+  const starts: number[] = [];
+  const ends: number[] = [];
+  for (let i = 0; i < text.length; ) {
+    const code = text.charCodeAt(i);
+    if (code === 13) {
+      starts.push(i);
+      i += text.charCodeAt(i + 1) === 10 ? 2 : 1;
+      ends.push(i);
+    } else if (code === 10) {
+      starts.push(i);
+      i += 1;
+      ends.push(i);
+    } else {
+      i += 1;
+    }
+  }
+  return { starts, ends };
+}
+
+/**
+ * CommonMark backtick-run rule: a run of N backticks opens a code span closed by the next run of
+ * exactly N backticks. Multi-backtick spans may cross newlines but never a blank line; single-
+ * backtick spans keep the historical single-line behaviour. An unmatched run stays literal text.
+ * Runs are collected once and paired through next-same-length links, and barrier checks are binary
+ * searches over precomputed line-break positions (CRLF counted as one break), so this stays cheap
+ * with no regex backtracking.
+ */
+function stripInlineCode(text: string): string {
+  const { runStarts, runEnds, runLengths } = collectBacktickRuns(text);
+  if (runStarts.length === 0) return text;
+
+  const breaks = collectLineBreaks(text);
+  const newlines = breaks.starts;
+  const blankStarts: number[] = [];
+  const blankEnds: number[] = [];
+  for (let i = 0; i + 1 < breaks.starts.length; i++) {
+    // A blank line is a line break whose whole line holds only spaces or tabs.
+    const between = text.slice(breaks.ends[i], breaks.starts[i + 1]);
+    if (between.trim() === "") {
+      blankStarts.push(breaks.starts[i]);
+      blankEnds.push(breaks.ends[i + 1]);
+    }
+  }
+
+  const nextSameLength = new Array<number>(runStarts.length).fill(-1);
+  const lastOfLength = new Map<number, number>();
+  for (let i = runStarts.length - 1; i >= 0; i--) {
+    nextSameLength[i] = lastOfLength.get(runLengths[i]) ?? -1;
+    lastOfLength.set(runLengths[i], i);
+  }
+
+  let out = "";
+  let copied = 0;
+  let i = 0;
+  while (i < runStarts.length) {
+    const closer = nextSameLength[i];
+    if (closer !== -1) {
+      let blocked: boolean;
+      if (runLengths[i] === 1) {
+        const line = lowerBound(newlines, runEnds[i]);
+        blocked = line < newlines.length && newlines[line] < runStarts[closer];
+      } else {
+        const blank = lowerBound(blankStarts, runEnds[i]);
+        // A blank line that ends where the closer begins is still inside the span.
+        blocked = blank < blankStarts.length && blankEnds[blank] <= runStarts[closer];
+      }
+      if (!blocked) {
+        out += text.slice(copied, runStarts[i]) + " ";
+        copied = runEnds[closer];
+        i = closer + 1;
+        continue;
+      }
+    }
+    i++;
+  }
+  return out + text.slice(copied);
+}
+
 /** Removes the parts of a prompt that are code or references rather than prose. */
 export function stripNonProse(text: string): string {
-  return stripCodeBlocks(text)
-    .replace(FENCED_BLOCK, " ")
-    .replace(INLINE_CODE, " ")
+  return stripInlineCode(stripBacktickFences(stripCodeBlocks(text)))
     .replace(URL_LIKE, " ")
     .replace(/\s+/g, " ")
     .trim();
