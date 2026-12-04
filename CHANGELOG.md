@@ -21,6 +21,10 @@ This project follows semantic versioning.
   eligibility using CommonMark's backtick-run rule, so a code-only prompt pasted with double
   backticks is skipped locally with reason `code` instead of costing a reviewer model call.
   Unmatched backtick runs stay literal text, and single-backtick behaviour is unchanged.
+- Keep an unmatched backtick run out of the fenced-block pass, so prose between unequal runs (as in
+  `` Please review ````important words``` now ``) stays measurable instead of being read as a fence.
+- Treat a CRLF blank line as a blank line, so a Windows checkout measures a multi-backtick span across
+  one newline exactly as the same input does with LF and blocks it only on a real blank line.
 
 ## [0.6.6] - 2026-12-02
 

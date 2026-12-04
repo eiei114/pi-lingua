@@ -85,6 +85,25 @@ test("a double-backtick span cannot contain a blank line", () => {
   assert.match(prose, /const b = 2;/);
 });
 
+test("a CRLF blank line blocks a span exactly like its LF equivalent", () => {
+  for (const [lf, crlf] of [
+    ["``a\nb``", "``a\r\nb``"],
+    ["``a\n\nb``", "``a\r\n\r\nb``"],
+    ["``a\n   \nb``", "``a\r\n   \r\nb``"],
+    ["``a\n\t\nb``", "``a\r\n\t\r\nb``"],
+  ]) {
+    assert.equal(stripNonProse(crlf), stripNonProse(lf), crlf);
+  }
+});
+
+test("an unequal backtick run is not consumed as a fence", () => {
+  const prompt = "Please review ````important words``` now";
+  assert.match(stripNonProse(prompt), /important words/);
+  const result = evaluate(prompt);
+  assert.equal(result.eligible, true);
+  assert.equal(result.language, "target");
+});
+
 test("an unmatched backtick run stays literal and does not swallow prose", () => {
   const prompt = "`` please fix the login flow";
   assert.match(stripNonProse(prompt), /please fix the login flow/);
