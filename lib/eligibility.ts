@@ -23,7 +23,6 @@ const FENCED_BLOCK = /```[\s\S]*?```/g;
 const TILDE_FENCE_OPEN = /^~{3,}/;
 const TILDE_FENCE_CLOSE = /^(~{3,})[ \t]*$/;
 const INDENTED_CODE = /^(?: {4}|\t)/;
-const INLINE_CODE = /`[^`\n]*`/g;
 const URL_LIKE = /\b(?:https?:\/\/|www\.)\S+/gi;
 const WORD_LIKE = /[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu;
 
@@ -64,11 +63,81 @@ function stripCodeBlocks(text: string): string {
   return kept.join("\n");
 }
 
+/** Index of the first entry >= target, or positions.length when there is none. */
+function lowerBound(positions: number[], target: number): number {
+  let lo = 0;
+  let hi = positions.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (positions[mid] < target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * CommonMark backtick-run rule: a run of N backticks opens a code span closed by the next run of
+ * exactly N backticks. Multi-backtick spans may cross newlines but never a blank line; single-
+ * backtick spans keep the historical single-line behaviour. An unmatched run stays literal text.
+ * Runs are collected once and paired through next-same-length links, and barrier checks are binary
+ * searches over precomputed newline positions, so this stays cheap with no regex backtracking.
+ */
+function stripInlineCode(text: string): string {
+  const runStarts: number[] = [];
+  const runEnds: number[] = [];
+  const runLengths: number[] = [];
+  for (const run of text.matchAll(/`+/g)) {
+    runStarts.push(run.index);
+    runEnds.push(run.index + run[0].length);
+    runLengths.push(run[0].length);
+  }
+  if (runStarts.length === 0) return text;
+
+  const newlines: number[] = [];
+  for (const line of text.matchAll(/\n/g)) newlines.push(line.index);
+  const blankStarts: number[] = [];
+  const blankEnds: number[] = [];
+  for (const blank of text.matchAll(/\n[ \t]*(?=\n)/g)) {
+    blankStarts.push(blank.index);
+    blankEnds.push(blank.index + blank[0].length);
+  }
+
+  const nextSameLength = new Array<number>(runStarts.length).fill(-1);
+  const lastOfLength = new Map<number, number>();
+  for (let i = runStarts.length - 1; i >= 0; i--) {
+    nextSameLength[i] = lastOfLength.get(runLengths[i]) ?? -1;
+    lastOfLength.set(runLengths[i], i);
+  }
+
+  let out = "";
+  let copied = 0;
+  let i = 0;
+  while (i < runStarts.length) {
+    const closer = nextSameLength[i];
+    if (closer !== -1) {
+      let blocked: boolean;
+      if (runLengths[i] === 1) {
+        const line = lowerBound(newlines, runEnds[i]);
+        blocked = line < newlines.length && newlines[line] < runStarts[closer];
+      } else {
+        const blank = lowerBound(blankStarts, runEnds[i]);
+        blocked = blank < blankStarts.length && blankEnds[blank] < runStarts[closer];
+      }
+      if (!blocked) {
+        out += text.slice(copied, runStarts[i]) + " ";
+        copied = runEnds[closer];
+        i = closer + 1;
+        continue;
+      }
+    }
+    i++;
+  }
+  return out + text.slice(copied);
+}
+
 /** Removes the parts of a prompt that are code or references rather than prose. */
 export function stripNonProse(text: string): string {
-  return stripCodeBlocks(text)
-    .replace(FENCED_BLOCK, " ")
-    .replace(INLINE_CODE, " ")
+  return stripInlineCode(stripCodeBlocks(text).replace(FENCED_BLOCK, " "))
     .replace(URL_LIKE, " ")
     .replace(/\s+/g, " ")
     .trim();

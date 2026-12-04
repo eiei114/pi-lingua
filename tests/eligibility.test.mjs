@@ -54,6 +54,57 @@ test("code-only input is skipped", () => {
   assert.equal(result.reason, "code");
 });
 
+test("a double-backtick code span is skipped as code", () => {
+  const result = evaluate("``const answer = computeValue(input)``");
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "code");
+});
+
+test("a triple-backtick inline code span is skipped as code", () => {
+  const result = evaluate("```const answer = computeValue(input)```");
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, "code");
+});
+
+test("a double-backtick span containing a single backtick is removed as one span", () => {
+  const prompt = "please fix ``const s = `tick` `` now";
+  assert.equal(stripNonProse(prompt), "please fix now");
+  const codeOnly = evaluate("``const s = `tick` ``");
+  assert.equal(codeOnly.eligible, false);
+  assert.equal(codeOnly.reason, "code");
+});
+
+test("a double-backtick span may cross a newline", () => {
+  const prose = stripNonProse("please fix ``const a = 1;\nconst b = 2;`` now");
+  assert.equal(prose, "please fix now");
+});
+
+test("a double-backtick span cannot contain a blank line", () => {
+  const prose = stripNonProse("``const a = 1;\n\nconst b = 2;``");
+  assert.match(prose, /const a = 1;/);
+  assert.match(prose, /const b = 2;/);
+});
+
+test("an unmatched backtick run stays literal and does not swallow prose", () => {
+  const prompt = "`` please fix the login flow";
+  assert.match(stripNonProse(prompt), /please fix the login flow/);
+  const result = evaluate(prompt);
+  assert.equal(result.eligible, true);
+  assert.equal(result.language, "target");
+});
+
+test("a run closed only by a different-length run stays literal", () => {
+  const prompt = "`` please fix the login flow `";
+  assert.match(stripNonProse(prompt), /please fix the login flow/);
+  assert.equal(evaluate(prompt).eligible, true);
+});
+
+test("single-backtick spans keep their single-line behaviour", () => {
+  const prose = stripNonProse("please fix `const a = 1;\nconst b = 2;` now");
+  assert.match(prose, /const a = 1;/);
+  assert.match(prose, /const b = 2;/);
+});
+
 test("a tilde-fenced code block is skipped as code", () => {
   const result = evaluate("~~~ts\nconst value = compute(input);\n~~~");
   assert.equal(result.eligible, false);

@@ -1,6 +1,6 @@
 {
   "name": "pi-lingua",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "description": "Pi extension: review the language you write to Pi while the agent does the real work, without ever blocking or rewriting the prompt.",
   "type": "module",
   "license": "MIT",
