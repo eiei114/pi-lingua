@@ -6,6 +6,16 @@ This project follows semantic versioning.
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-12-04
+
+### Fixed
+
+- Keep the Anki fallback TSV structurally sound when a model-written vocabulary field or a configured
+  deck name contains a tab or a newline. `renderAnkiTsvRows` now collapses each run of tabs and line
+  breaks inside a cell to a single space and trims it, so the file always holds exactly one
+  `from / to+gloss / tags / deck` row per vocabulary item and Anki's importer keeps mapping the right
+  text to the Front / Back / Tags / Deck columns. The AnkiConnect JSON payload is unchanged.
+
 ## [0.6.7] - 2026-12-04
 
 ### Changed

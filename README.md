@@ -208,7 +208,9 @@ greppable as text.
 talks to the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on on `127.0.0.1:8765`.
 If the add-on is not installed or Anki is not running, the cards are written to `tsvPath` instead and
 the command tells you why — the review is never lost silently. `mode: "tsv"` skips the add-on
-entirely and always writes the file for Anki's importer (Front / Back / Tags columns).
+entirely and always writes the file for Anki's importer (Front / Back / Tags columns). A tab or a
+newline inside a vocabulary field or a deck name becomes a space there, so the row and its columns
+survive intact.
 
 ## Package contents
 

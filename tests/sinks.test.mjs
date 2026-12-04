@@ -241,6 +241,71 @@ test("TSV rows carry front, back, tags, and deck", () => {
   assert.match(rest, /English::PromptReview/);
 });
 
+test("a tab or a newline in a vocabulary field stays inside its own column", () => {
+  const vocabulary = [
+    { from: "set\tup", to: "configure\tit", gloss: "put\ttogether" },
+    { from: "line\nbreak", to: "wrap", gloss: "two\nlines" },
+    { from: "both\r\nhere", to: "stay" },
+  ];
+  const lines = renderAnkiTsvRows(review({ vocabulary }), "English::PromptReview").split("\n");
+
+  assert.equal(lines.length, vocabulary.length, "a field must not open a new row");
+  for (const line of lines) {
+    assert.equal(line.split("\t").length, 4, `front / back / tags / deck in ${JSON.stringify(line)}`);
+  }
+  assert.deepEqual(lines[0].split("\t"), [
+    "set up",
+    "configure it (put together)",
+    "pi-lingua en 2026-09-21",
+    "English::PromptReview",
+  ]);
+  assert.deepEqual(lines[1].split("\t"), [
+    "line break",
+    "wrap (two lines)",
+    "pi-lingua en 2026-09-21",
+    "English::PromptReview",
+  ]);
+  assert.deepEqual(lines[2].split("\t").slice(0, 2), ["both here", "stay"]);
+});
+
+test("a tab in the deck name cannot add a column", () => {
+  const rows = renderAnkiTsvRows(review(), "English::Prompt\tReview");
+  assert.equal(rows.split("\n").length, 1);
+  assert.deepEqual(rows.split("\t"), [
+    "fix",
+    "resolve (強度)",
+    "pi-lingua en 2026-09-21",
+    "English::Prompt Review",
+  ]);
+});
+
+test("a gloss that is only a tab or a newline leaves no empty parenthesis", () => {
+  const rows = renderAnkiTsvRows(review({ vocabulary: [{ from: "fix", to: "resolve", gloss: "\t\n" }] }), "Deck::X");
+  assert.deepEqual(rows.split("\t").slice(0, 2), ["fix", "resolve"]);
+});
+
+test("the fallback TSV file holds one row per vocabulary item", async () => {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-anki-escape-")));
+  config.sinks.anki.enabled = true;
+  config.sinks.anki.mode = "tsv";
+  const vocabulary = [
+    { from: "set\tup", to: "configure" },
+    { from: "line\nbreak", to: "wrap", gloss: "two\nlines" },
+  ];
+
+  const result = await ankiSink.write(review({ vocabulary }), config);
+  assert.equal(result.status, "written");
+  assert.match(result.detail, /wrote 2 card row\(s\) as TSV/);
+
+  const content = readFileSync(result.path, "utf8");
+  assert.ok(content.endsWith("\n"), "writeTsv still terminates the last row");
+  const lines = content.slice(0, -1).split("\n");
+  assert.equal(lines.length, vocabulary.length);
+  for (const line of lines) {
+    assert.equal(line.split("\t").length, 4, `front / back / tags / deck in ${JSON.stringify(line)}`);
+  }
+});
+
 test("the anki note payload targets the configured deck", () => {
   const note = buildAnkiNote({ from: "fix", to: "resolve", gloss: "強度" }, review(), "Deck::X");
   assert.equal(note.action, "addNote");
