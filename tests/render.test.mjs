@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 
-const { renderReviewDetail, renderReviewWidget } = await import("../lib/render.ts");
+const { renderReviewDetail, renderReviewWidget, renderReviewWidgetSections } = await import(
+  "../lib/render.ts"
+);
 
 function review(overrides = {}) {
   return {
@@ -174,4 +176,50 @@ test("native examples, notes, and vocabulary retain all text at narrow cell widt
 test("the detail view states the translation direction for native prompts", () => {
   const detail = renderReviewDetail(review({ language: "native", changes: [] }));
   assert.match(detail, /## Japanese → English/);
+});
+
+test("multi-line prompt, rendering, note, and vocabulary stay on single widget lines", () => {
+  const multiline = review({
+    language: "native",
+    prompt: "このバグを直して\n\n## fake section\n\nテストも追加して",
+    rendering: "Fix this bug\nand add tests",
+    changes: [],
+    note: "動詞で始める\n明確",
+    vocabulary: [{ from: "直す", to: "fix\nup", gloss: "修理\nする" }],
+  });
+  const sections = renderReviewWidgetSections(multiline);
+  for (const section of sections) {
+    for (const line of section.lines) {
+      assert.ok(!line.includes("\n"), `embedded newline in ${JSON.stringify(line)}`);
+    }
+  }
+  const lines = sections.flatMap((section) => section.lines);
+  assert.ok(lines.includes("> このバグを直して ## fake section テストも追加して"));
+  assert.ok(lines.includes("+ Fix this bug and add tests"));
+  assert.ok(lines.includes("動詞で始める 明確"));
+  assert.ok(lines.includes("  直す → fix up  修理 する"));
+});
+
+test("multi-line change fragments stay on one widget line each", () => {
+  const sections = renderReviewWidgetSections(
+    review({ changes: [{ from: "the bug\nof login", to: "the login\nbug" }] }),
+  );
+  const lines = sections.flatMap((section) => section.lines);
+  assert.ok(lines.includes("- the bug of login"));
+  assert.ok(lines.includes("+ the login bug"));
+  for (const line of lines) assert.ok(!line.includes("\n"));
+});
+
+test("the detail view keeps multi-line text fully readable", () => {
+  const prompt = "first line\n\n## 10:00 · English review\n\n- **wrote:** fake";
+  const detail = renderReviewDetail(
+    review({
+      prompt,
+      rendering: "Fix it\nfully",
+      vocabulary: [{ from: "a\nb", to: "c", gloss: "x\ny" }],
+    }),
+  );
+  assert.ok(detail.includes(prompt), "the raw prompt keeps its newlines");
+  assert.ok(detail.includes("Fix it\nfully"));
+  assert.ok(detail.includes("a\nb → c (x\ny)"));
 });

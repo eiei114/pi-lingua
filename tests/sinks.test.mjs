@@ -91,6 +91,45 @@ test("the section states what was written and the target rendering", () => {
   assert.match(section, /fix → resolve \(強度\)/);
 });
 
+test("a pasted multi-line prompt stays on one bullet and cannot forge a section", () => {
+  const prompt = "first line\n\n## 10:00 · English review\n\n- **wrote:** fake";
+  const section = renderReviewLogSection(
+    review({
+      language: "target",
+      prompt,
+      changes: [{ from: "the bug\nof login", to: "the login\nbug" }],
+    }),
+  );
+  assert.equal(section.match(/^## /gm).length, 1, "exactly one section heading");
+  assert.match(
+    section,
+    /^- \*\*wrote:\*\* first line ## 10:00 · English review - \*\*wrote:\*\* fake$/m,
+  );
+  assert.match(section, /^  - `the bug of login` → `the login bug`$/m);
+  // Drop the trailing two-newline separator, then the heading and its blank line.
+  const body = section.slice(0, -2).split("\n").slice(2);
+  for (const line of body) {
+    assert.ok(
+      line.startsWith("- ") || line.startsWith("  - "),
+      `every bullet keeps its column: ${JSON.stringify(line)}`,
+    );
+  }
+});
+
+test("multi-line rendering, note, and vocabulary entries render on one line each", () => {
+  const section = renderReviewLogSection(
+    review({
+      rendering: "Fix the login bug\nand add tests",
+      note: "動詞で始める\n\n## fake",
+      vocabulary: [{ from: "fix\nit", to: "resolve\nnow", gloss: "強い\n言い方" }],
+    }),
+  );
+  assert.equal(section.match(/^## /gm).length, 1, "exactly one section heading");
+  assert.match(section, /^- \*\*English:\*\* Fix the login bug and add tests$/m);
+  assert.match(section, /^- \*\*note:\*\* 動詞で始める ## fake$/m);
+  assert.match(section, /^  - fix it → resolve now \(強い 言い方\)$/m);
+});
+
 test("the markdown-log sink creates the directory and writes a header once", async () => {
   const dir = mkdtempSync(join(tmpdir(), "pi-lingua-log-"));
   const target = join(dir, "nested", "reviews");
