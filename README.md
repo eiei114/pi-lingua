@@ -39,7 +39,8 @@ Two things it never does:
 - **Readable review sections.** The widget and `/lingua:last` alternate two neutral backgrounds from
   the active Pi theme, with an unfilled row between sections to make their vertical boundaries clear.
   Long URLs and file paths are abbreviated in the compact widget only; full text remains available
-  through `/lingua:last` and review logs.
+  through `/lingua:last`. A review log keeps every field on one line, so a pasted multi-line prompt
+  cannot open a heading or a bullet of its own there.
 
 - **Non-blocking by construction.** The `input` hook always returns `continue`, and the reviewer call
   is never awaited. See [ADR-0001](docs/adr/0001-review-never-blocks-the-task-run.md).
@@ -200,7 +201,8 @@ Point the review log at any folder in your vault:
 ```
 
 The same sink writes it. One file per day, with frontmatter, so it is readable as a note and
-greppable as text.
+greppable as text. Each review stays one section: a newline inside the prompt or a model-written
+field becomes a space, so text you paste cannot forge a heading or a new bullet.
 
 ### Anki
 

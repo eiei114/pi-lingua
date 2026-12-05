@@ -147,6 +147,15 @@ function splitTrailingPunctuation(value: string): { url: string; punctuation: st
   return { url: value.slice(0, end), punctuation: value.slice(end) };
 }
 
+/**
+ * Untrusted review text (the raw prompt and model-written fields) as a single line: every
+ * whitespace run, including newlines and blank lines, collapses to one space and the ends are
+ * trimmed, so interpolated text can never open a new line or forge a section.
+ */
+export function normalizeInline(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
 /** Shared full-text speaking guidance for widgets, transcript entries, and logs. */
 export function renderSpeakingGuide(review: PromptReview): string[] {
   if (!review.speaking) return [];
@@ -174,31 +183,35 @@ export function renderReviewWidgetSections(review: PromptReview): ReviewWidgetSe
     const nativeTag = review.nativeLanguageName.slice(0, 2).toUpperCase();
     sections.push({
       kind: "source",
-      lines: [`${nativeTag} → ${targetTag}`, `> ${compactWidgetSource(review.prompt)}`],
+      lines: [`${nativeTag} → ${targetTag}`, `> ${compactWidgetSource(normalizeInline(review.prompt))}`],
     });
-    sections.push({ kind: "rendering", lines: [`+ ${review.rendering}`] });
+    sections.push({ kind: "rendering", lines: [`+ ${normalizeInline(review.rendering)}`] });
   } else {
     if (review.changes.length > 0) {
       const lines = [`${targetTag} review`];
       for (const change of review.changes) {
-        lines.push(`- ${compactWidgetSource(change.from)}`);
-        lines.push(`+ ${change.to}`);
+        lines.push(`- ${compactWidgetSource(normalizeInline(change.from))}`);
+        lines.push(`+ ${normalizeInline(change.to)}`);
       }
       sections.push({ kind: "changes", lines });
     } else {
-      sections.push({ kind: "rendering", lines: [`${targetTag} review`, `ok  ${review.rendering}`] });
+      sections.push({
+        kind: "rendering",
+        lines: [`${targetTag} review`, `ok  ${normalizeInline(review.rendering)}`],
+      });
     }
   }
 
-  const speaking = renderSpeakingGuide(review);
+  const speaking = renderSpeakingGuide(review).map((line) => normalizeInline(line));
   if (speaking.length > 0) sections.push({ kind: "speaking", lines: speaking });
-  if (review.note) sections.push({ kind: "note", lines: [review.note] });
+  const note = normalizeInline(review.note);
+  if (note) sections.push({ kind: "note", lines: [note] });
 
   if (review.vocabulary.length > 0) {
     const lines = ["", "◆ vocab"];
     for (const item of review.vocabulary) {
-      const gloss = item.gloss ? `  ${item.gloss}` : "";
-      lines.push(`  ${item.from} → ${item.to}${gloss}`);
+      const gloss = normalizeInline(item.gloss ?? "");
+      lines.push(`  ${normalizeInline(item.from)} → ${normalizeInline(item.to)}${gloss ? `  ${gloss}` : ""}`);
     }
     sections.push({ kind: "vocabulary", lines });
   }

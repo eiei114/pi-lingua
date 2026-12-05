@@ -2,7 +2,7 @@ import { appendFile, mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expandHome, type LinguaConfig } from "../config.ts";
 import type { PromptReview } from "../review.ts";
-import { renderSpeakingGuide } from "../render.ts";
+import { normalizeInline, renderSpeakingGuide } from "../render.ts";
 import { describeError, failed, type ReviewSink, type SinkResult } from "./types.ts";
 
 export const MARKDOWN_LOG_SINK_ID = "markdown-log";
@@ -92,9 +92,9 @@ export function renderReviewLogSection(review: PromptReview): string {
   const lines: string[] = [];
   lines.push(`## ${localTimeLabel(review.createdAt)} · ${direction}`);
   lines.push("");
-  lines.push(`- **wrote:** ${review.prompt}`);
-  lines.push(`- **${review.targetLanguageName}:** ${review.rendering}`);
-  lines.push(...renderSpeakingGuide(review).map((line) => `- ${line}`));
+  lines.push(`- **wrote:** ${normalizeInline(review.prompt)}`);
+  lines.push(`- **${review.targetLanguageName}:** ${normalizeInline(review.rendering)}`);
+  lines.push(...renderSpeakingGuide(review).map((line) => `- ${normalizeInline(line)}`));
 
   // A native-language review is a translation, so any `changes` the model volunteered would be a
   // restatement of the whole sentence rather than a correction. Only target-language reviews have
@@ -102,17 +102,18 @@ export function renderReviewLogSection(review: PromptReview): string {
   if (review.language === "target" && review.changes.length > 0) {
     lines.push("- **changes:**");
     for (const change of review.changes) {
-      lines.push(`  - \`${change.from}\` → \`${change.to}\``);
+      lines.push(`  - \`${normalizeInline(change.from)}\` → \`${normalizeInline(change.to)}\``);
     }
   }
 
-  if (review.note) lines.push(`- **note:** ${review.note}`);
+  const note = normalizeInline(review.note);
+  if (note) lines.push(`- **note:** ${note}`);
 
   if (review.vocabulary.length > 0) {
     lines.push("- **vocabulary:**");
     for (const item of review.vocabulary) {
-      const gloss = item.gloss ? ` (${item.gloss})` : "";
-      lines.push(`  - ${item.from} → ${item.to}${gloss}`);
+      const gloss = normalizeInline(item.gloss ?? "");
+      lines.push(`  - ${normalizeInline(item.from)} → ${normalizeInline(item.to)}${gloss ? ` (${gloss})` : ""}`);
     }
   }
 
