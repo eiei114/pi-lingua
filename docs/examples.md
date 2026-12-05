@@ -72,12 +72,16 @@ Reports one of:
 
 ```
 anki: written — added 2 note(s) to English::PromptReview: fix, bug
+anki: written — added 1 note(s) to English::PromptReview, 1 already present: fix
 anki: written /home/you/.pi/agent/lingua/anki-cards.tsv — wrote 2 card row(s) as TSV; AnkiConnect did not answer at http://127.0.0.1:8765 (fetch failed); install and start the AnkiConnect add-on to push directly
+anki: skipped — added 0 note(s) to English::PromptReview, 2 already present: fix, bug
 anki: skipped — this review has no vocabulary suggestions to add
 ```
 
 The fallback is deliberate: a review that silently never reaches the deck is worse than an explicit
-"install the add-on".
+"install the add-on". Pushing the same review twice is safe: a card AnkiConnect reports as a
+duplicate is already in the deck, so it counts as `already present` and the rest of the batch is
+still added.
 
 ## Turning it off for a while
 

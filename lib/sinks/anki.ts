@@ -63,6 +63,19 @@ export interface AnkiConnectResponse {
   error?: unknown;
 }
 
+/**
+ * `buildAnkiNote` asks for `allowDuplicate: false`, so a word that is already in the deck comes back
+ * as `{"result": null, "error": "cannot create note because it is a duplicate"}`. That answer is the
+ * expected outcome of pushing a review twice, not a failed write, and the wording is matched
+ * case-insensitively rather than compared as one exact string because AnkiConnect's phrasing has
+ * varied across versions.
+ */
+const ANKI_DUPLICATE_ERROR = /cannot\s+create\s+note\s+because\s+it\s+is\s+a\s+duplicate/i;
+
+function isAnkiDuplicateError(error: unknown): boolean {
+  return ANKI_DUPLICATE_ERROR.test(String(error));
+}
+
 export async function callAnkiConnect(
   endpoint: string,
   body: unknown,
@@ -150,25 +163,37 @@ export const ankiSink: ReviewSink = {
     }
 
     const added: string[] = [];
+    const present: string[] = [];
+    // A duplicate still confirms the card reached the deck, so it counts towards the progress a
+    // later real failure reports and towards the ordinal of the card it stopped on.
+    let confirmed = 0;
     const addFailed = (front: string, reason: string) => failed(
       ANKI_SINK_ID,
-      `AnkiConnect: confirmed ${added.length} of ${review.vocabulary.length} requested card(s); ` +
-        `no confirmation for card ${added.length + 1} (${JSON.stringify(front)}): ${reason}`,
+      `AnkiConnect: confirmed ${confirmed} of ${review.vocabulary.length} requested card(s); ` +
+        `no confirmation for card ${confirmed + 1} (${JSON.stringify(front)}): ${reason}`,
     );
     for (const item of review.vocabulary) {
       try {
         const response = await callAnkiConnect(endpoint, buildAnkiNote(item, review, deck));
-        if (response.error) return addFailed(item.from, String(response.error));
-        added.push(item.from);
+        if (response.error) {
+          if (!isAnkiDuplicateError(response.error)) return addFailed(item.from, String(response.error));
+          present.push(item.from);
+        } else {
+          added.push(item.from);
+        }
+        confirmed += 1;
       } catch (error) {
         return addFailed(item.from, describeError(error));
       }
     }
 
+    const detail = present.length === 0
+      ? `added ${added.length} note(s) to ${deck}: ${added.join(", ")}`
+      : `added ${added.length} note(s) to ${deck}, ${present.length} already present: ${present.join(", ")}`;
     return {
       sinkId: ANKI_SINK_ID,
-      status: "written",
-      detail: `added ${added.length} note(s) to ${deck}: ${added.join(", ")}`,
+      status: added.length > 0 ? "written" : "skipped",
+      detail,
     };
   },
 };
