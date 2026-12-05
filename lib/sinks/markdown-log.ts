@@ -94,7 +94,7 @@ export function renderReviewLogSection(review: PromptReview): string {
   lines.push("");
   lines.push(`- **wrote:** ${normalizeInline(review.prompt)}`);
   lines.push(`- **${review.targetLanguageName}:** ${normalizeInline(review.rendering)}`);
-  lines.push(...renderSpeakingGuide(review).map((line) => `- ${line}`));
+  lines.push(...renderSpeakingGuide(review).map((line) => `- ${normalizeInline(line)}`));
 
   // A native-language review is a translation, so any `changes` the model volunteered would be a
   // restatement of the whole sentence rather than a correction. Only target-language reviews have

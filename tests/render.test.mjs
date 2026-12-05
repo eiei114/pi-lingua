@@ -210,6 +210,19 @@ test("multi-line change fragments stay on one widget line each", () => {
   for (const line of lines) assert.ok(!line.includes("\n"));
 });
 
+test("multi-line speaking guidance stays on one widget line each", () => {
+  const sections = renderReviewWidgetSections(
+    review({
+      language: "native",
+      speaking: { chunked: "Fix / the bug\nnow", ipa: "fɪks\n/ ðə bʌɡ" },
+    }),
+  );
+  const lines = sections.flatMap((section) => section.lines);
+  assert.ok(lines.includes("Speak: Fix / the bug now"));
+  assert.ok(lines.includes("IPA: fɪks / ðə bʌɡ"));
+  for (const line of lines) assert.ok(!line.includes("\n"));
+});
+
 test("the detail view keeps multi-line text fully readable", () => {
   const prompt = "first line\n\n## 10:00 · English review\n\n- **wrote:** fake";
   const detail = renderReviewDetail(

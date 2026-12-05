@@ -202,7 +202,7 @@ export function renderReviewWidgetSections(review: PromptReview): ReviewWidgetSe
     }
   }
 
-  const speaking = renderSpeakingGuide(review);
+  const speaking = renderSpeakingGuide(review).map((line) => normalizeInline(line));
   if (speaking.length > 0) sections.push({ kind: "speaking", lines: speaking });
   const note = normalizeInline(review.note);
   if (note) sections.push({ kind: "note", lines: [note] });

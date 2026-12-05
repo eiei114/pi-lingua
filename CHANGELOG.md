@@ -6,14 +6,16 @@ This project follows semantic versioning.
 
 ## [Unreleased]
 
+## [0.6.10] - 2026-12-05
+
 ### Fixed
 
 - Keep a pasted multi-line prompt from breaking the daily review log and the review widget.
   `renderReviewLogSection` and `renderReviewWidgetSections` now collapse every whitespace run
-  (newlines and blank lines included) in the prompt, rendering, change from/to, note, and
-  vocabulary fields to a single space before interpolation, so a log section keeps exactly one
-  `## ` heading and its one-bullet-per-line shape, and widget lines carry no embedded newlines.
-  The full multi-line text stays readable through `/lingua:last`.
+  (newlines and blank lines included) in the prompt, rendering, change from/to, note, vocabulary and
+  speaking fields to a single space before interpolation, so a log section keeps exactly one
+  `## ` heading and its one-bullet-per-line shape, and widget lines carry no embedded newlines. The
+  full multi-line text stays readable through `/lingua:last`.
 
 ## [0.6.9] - 2026-12-05
 

@@ -130,6 +130,17 @@ test("multi-line rendering, note, and vocabulary entries render on one line each
   assert.match(section, /^  - fix it → resolve now \(強い 言い方\)$/m);
 });
 
+test("multi-line speaking guidance stays on one bullet each", () => {
+  const section = renderReviewLogSection(
+    review({
+      speaking: { chunked: "Fix / the bug\nnow", ipa: "fɪks\n/ ðə bʌɡ" },
+    }),
+  );
+  assert.equal(section.match(/^## /gm).length, 1, "exactly one section heading");
+  assert.match(section, /^- Speak: Fix \/ the bug now$/m);
+  assert.match(section, /^- IPA: fɪks \/ ðə bʌɡ$/m);
+});
+
 test("the markdown-log sink creates the directory and writes a header once", async () => {
   const dir = mkdtempSync(join(tmpdir(), "pi-lingua-log-"));
   const target = join(dir, "nested", "reviews");
