@@ -107,7 +107,7 @@ the current session.
 | `/lingua:card` | Send the most recent vocabulary suggestions to Anki |
 | `/lingua:off` | Stop reviewing, clear the widget, and save that for new sessions |
 | `/lingua:on` | Resume reviewing and save that for new sessions |
-| `/lingua:status` | Review counts, sinks, the Reviewer Model in use, and the settings file in use |
+| `/lingua:status` | Review counts, the reason and measured detail of the last skip, sinks, the Reviewer Model in use, and the settings file in use |
 | `/lingua:configure` | Print the shared settings block for the agent settings file |
 | `/lingua:model` | Pick the Reviewer Model with Pi's model selector |
 | `/lingua:effort` | Pick reviewer thinking effort with Pi's thinking selector (does not change task-run thinking) |
