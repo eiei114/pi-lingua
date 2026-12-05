@@ -48,8 +48,10 @@ No model call happens for any of these:
 | ```` ```ts … ``` ```` | code, no prose left |
 | `исправить ошибку` | dominant script is neither the target nor the native language |
 
-Run `/lingua:status` to see how many prompts were reviewed, how many were skipped, and the reason for
-the most recent skip.
+Run `/lingua:status` to see how many prompts were reviewed, how many were skipped, and why the
+most recent skip happened — for an eligibility skip it also shows the measured detail, e.g.
+`last skip: too-short — 2 word(s), minimum 3` or
+`last skip: unknown-language — dominant script "cyrillic" is neither English nor Japanese`.
 
 ## Reading the full review later
 
