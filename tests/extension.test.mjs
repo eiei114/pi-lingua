@@ -445,6 +445,30 @@ test("lingua:status reports the reviewer model and sink state", async () => {
   assert.match(message, /settings file: /);
 });
 
+test("lingua:status shows the eligibility detail for a skip and clears it after a review", async () => {
+  const pi = createPi();
+  extension(pi);
+
+  const { cwd } = projectWithConfig();
+  const ctx = createCtx(cwd);
+  const handler = pi.state.handlers.get("input");
+  const status = pi.state.commands.find((command) => command.name === "lingua:status");
+
+  await handler({ type: "input", text: "hi", source: "interactive" }, ctx);
+  await status.handler("", ctx);
+  assert.match(
+    ctx.state.notifications.at(-1).message,
+    /reviewed 0, skipped 1 \(last skip: too-short — 1 word\(s\), minimum 3\)/,
+  );
+
+  await handler({ type: "input", text: "fix the bug of login", source: "interactive" }, ctx);
+  assert.ok(await waitFor(() => ctx.state.widgets.size > 0));
+  await status.handler("", ctx);
+  const message = ctx.state.notifications.at(-1).message;
+  assert.match(message, /reviewed 1, skipped 1/);
+  assert.doesNotMatch(message, /last skip/);
+});
+
 test("lingua:configure prints a pasteable settings block", async () => {
   const pi = createPi();
   extension(pi);

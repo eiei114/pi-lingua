@@ -64,6 +64,7 @@ export default function (pi: ExtensionAPI) {
     reviewed: 0,
     skipped: 0,
     lastSkipReason: undefined,
+    lastSkipDetail: undefined,
     reviewerLabel: undefined,
     lastSinkResults: [],
   };
@@ -170,7 +171,12 @@ export default function (pi: ExtensionAPI) {
     const eligibility = evaluateEligibility(text, config);
 
     if (!eligibility.eligible) {
-      stats = { ...stats, skipped: stats.skipped + 1, lastSkipReason: eligibility.reason };
+      stats = {
+        ...stats,
+        skipped: stats.skipped + 1,
+        lastSkipReason: eligibility.reason,
+        lastSkipDetail: eligibility.detail,
+      };
       return;
     }
 
@@ -180,6 +186,7 @@ export default function (pi: ExtensionAPI) {
         ...stats,
         skipped: stats.skipped + 1,
         lastSkipReason: "no reviewer model available",
+        lastSkipDetail: undefined,
       };
       return;
     }
@@ -196,7 +203,12 @@ export default function (pi: ExtensionAPI) {
       raw = await requestReviewerCompletion(ctx, target, prompt, controller.signal);
     } catch (error) {
       if (controller.signal.aborted) return;
-      stats = { ...stats, skipped: stats.skipped + 1, lastSkipReason: "reviewer call failed" };
+      stats = {
+        ...stats,
+        skipped: stats.skipped + 1,
+        lastSkipReason: "reviewer call failed",
+        lastSkipDetail: undefined,
+      };
       if (ctx.hasUI) {
         ctx.ui.notify(`pi-lingua review failed: ${describeError(error)}`, "warning");
       }
@@ -219,7 +231,12 @@ export default function (pi: ExtensionAPI) {
     });
 
     if (!review) {
-      stats = { ...stats, skipped: stats.skipped + 1, lastSkipReason: "unparseable reviewer response" };
+      stats = {
+        ...stats,
+        skipped: stats.skipped + 1,
+        lastSkipReason: "unparseable reviewer response",
+        lastSkipDetail: undefined,
+      };
       if (ctx.hasUI) {
         ctx.ui.notify(
           "pi-lingua: the reviewer model did not return usable JSON. Run /lingua:status to check the Reviewer Model.",
@@ -230,7 +247,7 @@ export default function (pi: ExtensionAPI) {
     }
 
     lastReview = review;
-    stats = { ...stats, reviewed: stats.reviewed + 1, lastSkipReason: undefined };
+    stats = { ...stats, reviewed: stats.reviewed + 1, lastSkipReason: undefined, lastSkipDetail: undefined };
 
     if (ctx.hasUI) {
       ctx.ui.setWidget(

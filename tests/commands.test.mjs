@@ -8,8 +8,10 @@ import test from "node:test";
 // displaySettingsPath assertions never point at the machine's real `~/.pi/agent/settings.json`.
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "pi-lingua-commands-agent-"));
 
-const { summarizeSettingsWrite } = await import("../lib/commands.ts");
+const { formatStatus, summarizeSettingsWrite } = await import("../lib/commands.ts");
 const { displaySettingsPath, settingsFilePath } = await import("../lib/settings.ts");
+const { createDefaultConfig } = await import("../lib/config.ts");
+const { evaluateEligibility } = await import("../lib/eligibility.ts");
 
 function tempProject(label) {
   return mkdtempSync(join(tmpdir(), `pi-lingua-${label}-`));
@@ -97,4 +99,46 @@ test("any shadowed write turns the whole summary into a warning", () => {
     text: `saved to ${displaySettingsPath("global", cwd)} and .pi/settings.json, but .pi/settings.json still sets the same keys and this project is not trusted`,
     warning: true,
   });
+});
+
+/** The `reviewed …, skipped …` line of formatStatus, with default config and one skip recorded. */
+function statusCountsLine(statsOverrides = {}) {
+  const stats = {
+    reviewed: 0,
+    skipped: 1,
+    lastSkipReason: undefined,
+    lastSkipDetail: undefined,
+    reviewerLabel: undefined,
+    lastSinkResults: [],
+    ...statsOverrides,
+  };
+  const status = formatStatus({ config: createDefaultConfig(), stats, enabled: true });
+  return status.split("\n").find((line) => line.startsWith("reviewed "));
+}
+
+test("formatStatus appends the eligibility detail to a too-short skip", () => {
+  const eligibility = evaluateEligibility("hello there", createDefaultConfig());
+  assert.equal(eligibility.reason, "too-short");
+
+  assert.equal(
+    statusCountsLine({ lastSkipReason: eligibility.reason, lastSkipDetail: eligibility.detail }),
+    "reviewed 0, skipped 1 (last skip: too-short — 2 word(s), minimum 3)",
+  );
+});
+
+test("formatStatus names the dominant script for an unknown-language skip", () => {
+  const eligibility = evaluateEligibility("Привет как дела", createDefaultConfig());
+  assert.equal(eligibility.reason, "unknown-language");
+
+  assert.equal(
+    statusCountsLine({ lastSkipReason: eligibility.reason, lastSkipDetail: eligibility.detail }),
+    'reviewed 0, skipped 1 (last skip: unknown-language — dominant script "cyrillic" is neither English nor Japanese)',
+  );
+});
+
+test("formatStatus keeps the one-clause form for a skip without a detail", () => {
+  assert.equal(
+    statusCountsLine({ lastSkipReason: "unparseable reviewer response" }),
+    "reviewed 0, skipped 1 (last skip: unparseable reviewer response)",
+  );
 });

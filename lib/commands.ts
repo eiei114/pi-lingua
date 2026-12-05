@@ -18,6 +18,8 @@ export interface LinguaStats {
   reviewed: number;
   skipped: number;
   lastSkipReason: string | undefined;
+  /** Human detail for an eligibility skip, e.g. "2 word(s), minimum 3"; undefined for other skips. */
+  lastSkipDetail: string | undefined;
   reviewerLabel: string | undefined;
   lastSinkResults: SinkResult[];
 }
@@ -104,7 +106,9 @@ export function formatStatus(input: StatusInput): string {
   );
   lines.push(`minimum length: ${config.minWords} words / ${config.minChars} characters`);
 
-  const skip = stats.lastSkipReason ? ` (last skip: ${stats.lastSkipReason})` : "";
+  const skip = stats.lastSkipReason
+    ? ` (last skip: ${stats.lastSkipReason}${stats.lastSkipDetail ? ` — ${stats.lastSkipDetail}` : ""})`
+    : "";
   lines.push(`reviewed ${stats.reviewed}, skipped ${stats.skipped}${skip}`);
 
   const ignored = input.projectSettingsIgnored ? " · project Lingua settings are ignored (global only)" : "";

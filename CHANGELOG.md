@@ -6,6 +6,17 @@ This project follows semantic versioning.
 
 ## [Unreleased]
 
+## [0.6.9] - 2026-12-05
+
+### Changed
+
+- `/lingua:status` now shows the eligibility detail next to the skip code in its last-skip line,
+  e.g. `(last skip: too-short — 2 word(s), minimum 3)` or
+  `(last skip: unknown-language — dominant script "cyrillic" is neither English nor Japanese)`,
+  so a skipped prompt is explainable instead of only naming a rule code. Non-eligibility skips
+  (`no reviewer model available`, `reviewer call failed`, `unparseable reviewer response`) keep
+  their one-clause form, and a successful review clears both the code and the detail.
+
 ## [0.6.8] - 2026-12-04
 
 ### Fixed
