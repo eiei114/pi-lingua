@@ -6,6 +6,21 @@ This project follows semantic versioning.
 
 ## [Unreleased]
 
+## [0.6.11] - 2026-12-05
+
+### Fixed
+
+- Treat an AnkiConnect duplicate answer as a card already present instead of a failed batch.
+  `/lingua:card` sends notes with `allowDuplicate: false`, so a word already in the deck came back as
+  `cannot create note because it is a duplicate` and the sink reported
+  `AnkiConnect: confirmed 0 of 3 requested card(s); no confirmation for card 1 (…)` without ever
+  attempting cards 2 and 3. A duplicate answer, matched case-insensitively rather than as one exact
+  string, is now counted as `already present` and the rest of the review is still added: one result
+  reports `added 2 note(s) to English::PromptReview, 1 already present: fix` as `written`, or
+  `skipped` with the same wording when every card was already in the deck. A non-duplicate
+  AnkiConnect error and a transport error still abort with the confirmed count and the card they
+  stopped on, and the TSV mode and the AnkiConnect probe fallback are unchanged.
+
 ## [0.6.10] - 2026-12-05
 
 ### Fixed

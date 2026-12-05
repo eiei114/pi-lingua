@@ -214,6 +214,10 @@ entirely and always writes the file for Anki's importer (Front / Back / Tags col
 newline inside a vocabulary field or a deck name becomes a space there, so the row and its columns
 survive intact.
 
+Pushing the same review twice is safe: a word that is already in the deck is reported as
+`already present` instead of failing the batch, so the words that are new still land and the command
+tells you which ones were already there.
+
 ## Package contents
 
 | Path | Purpose |
