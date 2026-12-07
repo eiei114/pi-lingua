@@ -180,7 +180,7 @@ export function renderReviewWidgetSections(review: PromptReview): ReviewWidgetSe
   const sections: ReviewWidgetSection[] = [];
 
   if (review.language === "native") {
-    const nativeTag = review.nativeLanguageName.slice(0, 2).toUpperCase();
+    const nativeTag = (review.nativeLanguageTag ?? review.nativeLanguageName.slice(0, 2)).toUpperCase();
     sections.push({
       kind: "source",
       lines: [`${nativeTag} → ${targetTag}`, `> ${compactWidgetSource(normalizeInline(review.prompt))}`],

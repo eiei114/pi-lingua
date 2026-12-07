@@ -58,7 +58,18 @@ test("parseReviewResponse normalizes a well-formed response", () => {
   assert.equal(review.targetLanguageName, "English");
   assert.equal(review.targetLanguageTag, "en");
   assert.equal(review.nativeLanguageName, "Japanese");
+  assert.equal(review.nativeLanguageTag, "ja");
   assert.equal(review.prompt, "the bug of login");
+});
+
+test("parseReviewResponse stores the resolved native language tag", () => {
+  const review = parseReviewResponse('{"rendering":"Fix the login bug"}', {
+    prompt: "Arregla el error de inicio de sesión",
+    language: "native",
+    config: { ...config, nativeLanguage: "Spanish" },
+  });
+  assert.equal(review.nativeLanguageName, "Spanish");
+  assert.equal(review.nativeLanguageTag, "es");
 });
 
 test("parseReviewResponse rejects a response without a rendering", () => {
