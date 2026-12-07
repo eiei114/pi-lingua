@@ -6,6 +6,8 @@ This project follows semantic versioning.
 
 ## [Unreleased]
 
+## [0.6.11] - 2026-12-07
+
 ### Fixed
 
 - Use the native language tag in native-language Prompt Review widget headings.
