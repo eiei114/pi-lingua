@@ -20,6 +20,8 @@ export interface PromptReview {
   targetLanguageName: string;
   targetLanguageTag: string;
   nativeLanguageName: string;
+  /** Optional for compatibility with saved reviews predating the native language tag. */
+  nativeLanguageTag?: string;
   /** The Target Language Rendering. */
   rendering: string;
   /** Optional for compatibility with saved reviews predating speaking guidance. */
@@ -268,6 +270,7 @@ export function parseReviewResponse(raw: string, options: ParseReviewOptions): P
     targetLanguageName: target?.definition.name ?? options.config.targetLanguage,
     targetLanguageTag: target?.tag ?? options.config.targetLanguage,
     nativeLanguageName: native?.definition.name ?? options.config.nativeLanguage,
+    nativeLanguageTag: native?.tag ?? options.config.nativeLanguage,
     rendering,
     speaking: parseSpeaking(record.speaking, rendering, native?.tag === "ja"),
     changes,

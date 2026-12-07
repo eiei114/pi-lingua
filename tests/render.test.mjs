@@ -40,6 +40,33 @@ test("a native-language review renders the prompt it translated", () => {
   assert.equal(lines[2], "+ Fix the login bug");
 });
 
+test("a native-language review uses the native language tag, not the name prefix", () => {
+  const lines = renderReviewWidget(
+    review({
+      language: "native",
+      prompt: "Arregla el error de inicio de sesión",
+      nativeLanguageName: "Spanish",
+      nativeLanguageTag: "es",
+      changes: [],
+    }),
+    { explainIn: "native" },
+  );
+  assert.equal(lines[0], "ES → EN");
+});
+
+test("a saved review without a native language tag keeps the name-prefix fallback", () => {
+  const lines = renderReviewWidget(
+    review({
+      language: "native",
+      prompt: "Arregla el error de inicio de sesión",
+      nativeLanguageName: "Spanish",
+      changes: [],
+    }),
+    { explainIn: "native" },
+  );
+  assert.equal(lines[0], "SP → EN");
+});
+
 test("the widget compacts long URLs and file paths in the source excerpt only", () => {
   const url = "https://example.com/docs/api/reference/guide?utm_source=a-very-long-tracking-value";
   const path = "C:\\Users\\Keisu\\Projects\\OSS\\pi-lingua\\src\\render\\preview.ts";

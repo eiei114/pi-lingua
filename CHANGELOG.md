@@ -6,6 +6,17 @@ This project follows semantic versioning.
 
 ## [Unreleased]
 
+## [0.6.11] - 2026-12-07
+
+### Fixed
+
+- Use the native language tag in native-language Prompt Review widget headings.
+  `parseReviewResponse` now stores `nativeLanguageTag` alongside `nativeLanguageName`, and
+  `renderReviewWidgetSections` prefers that tag for the native side of the heading, so a Spanish
+  native review renders `ES → …` instead of the name-prefix `SP → …` (likewise `ZH` for Chinese,
+  `DE` for German, `PT` for Portuguese). Saved reviews without the tag keep the existing
+  name-prefix fallback.
+
 ## [0.6.10] - 2026-12-05
 
 ### Fixed
