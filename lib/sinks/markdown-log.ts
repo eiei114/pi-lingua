@@ -84,16 +84,19 @@ export function renderReviewLogHeader(review: PromptReview): string {
 
 /** One review as a self-contained markdown section, readable in any markdown viewer. */
 export function renderReviewLogSection(review: PromptReview): string {
+  // Language labels come from configuration, so they get the same single-line treatment as model
+  // text: a malformed label must not open a heading or a bullet of its own. The frontmatter keeps
+  // the raw label through `yamlScalar()` so the file still round-trips what the user configured.
+  const targetLabel = normalizeInline(review.targetLanguageName);
+  const nativeLabel = normalizeInline(review.nativeLanguageName);
   const direction =
-    review.language === "native"
-      ? `${review.nativeLanguageName} → ${review.targetLanguageName}`
-      : `${review.targetLanguageName} review`;
+    review.language === "native" ? `${nativeLabel} → ${targetLabel}` : `${targetLabel} review`;
 
   const lines: string[] = [];
   lines.push(`## ${localTimeLabel(review.createdAt)} · ${direction}`);
   lines.push("");
   lines.push(`- **wrote:** ${normalizeInline(review.prompt)}`);
-  lines.push(`- **${review.targetLanguageName}:** ${normalizeInline(review.rendering)}`);
+  lines.push(`- **${targetLabel}:** ${normalizeInline(review.rendering)}`);
   lines.push(...renderSpeakingGuide(review).map((line) => `- ${normalizeInline(line)}`));
 
   // A native-language review is a translation, so any `changes` the model volunteered would be a

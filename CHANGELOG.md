@@ -6,6 +6,18 @@ This project follows semantic versioning.
 
 ## [Unreleased]
 
+## [0.6.12] - 2026-12-07
+
+### Fixed
+
+- Normalize the configured language labels in the daily review log. `renderReviewLogSection` now
+  collapses every whitespace run in `targetLanguageName` and `nativeLanguageName` before
+  interpolating them into the section heading and the rendering field label, so a malformed label
+  carrying newlines can no longer open a second `## ` heading or an unindented bullet and break the
+  one-review-per-section shape the other fields already guarantee. The frontmatter keeps the raw
+  label through `yamlScalar()`, so it stays YAML-safe and still round-trips exactly what was
+  configured.
+
 ## [0.6.11] - 2026-12-07
 
 ### Fixed

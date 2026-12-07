@@ -141,6 +141,35 @@ test("multi-line speaking guidance stays on one bullet each", () => {
   assert.match(section, /^- IPA: fɪks \/ ðə bʌɡ$/m);
 });
 
+test("a malformed language label keeps the heading and the field label on one line", () => {
+  const label = "Eng\n\n## 10:00 · Fake\n\n- **wrote:** fake";
+  const base = review({ targetLanguageName: label, nativeLanguageName: "Japa\nnese" });
+
+  const native = renderReviewLogSection({ ...base, language: "native" });
+  assert.equal(native.match(/^## /gm).length, 1, "exactly one section heading");
+  assert.match(native, /^## \d{2}:\d{2} · Japa nese → Eng ## 10:00 · Fake - \*\*wrote:\*\* fake$/m);
+
+  const target = renderReviewLogSection({ ...base, language: "target" });
+  assert.equal(target.match(/^## /gm).length, 1, "exactly one section heading");
+  assert.match(target, /^## \d{2}:\d{2} · Eng ## 10:00 · Fake - \*\*wrote:\*\* fake review$/m);
+
+  for (const section of [native, target]) {
+    assert.match(
+      section,
+      /^- \*\*Eng ## 10:00 · Fake - \*\*wrote:\*\* fake:\*\* Fix the login bug$/m,
+      "the rendering field label stays on one line",
+    );
+    // Drop the trailing two-newline separator, then the heading and its blank line.
+    const body = section.slice(0, -2).split("\n").slice(2);
+    for (const line of body) {
+      assert.ok(
+        line.startsWith("- ") || line.startsWith("  - "),
+        `every bullet keeps its column: ${JSON.stringify(line)}`,
+      );
+    }
+  }
+});
+
 test("the markdown-log sink creates the directory and writes a header once", async () => {
   const dir = mkdtempSync(join(tmpdir(), "pi-lingua-log-"));
   const target = join(dir, "nested", "reviews");
