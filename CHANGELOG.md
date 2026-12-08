@@ -6,6 +6,15 @@ This project follows semantic versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- Verify pi-lingua against Pi SDK 1.8.0 while preserving the public peer dependency ranges. Pi
+  1.8.0's extension-facing breaking changes (`getShellConfig()` returning `commandTransport: "env"`
+  for Windows `bash.exe`, the `SessionManager.open()` default session directory, and the
+  `openrouter-images` API rename) do not affect pi-lingua: the package never spawns shells, never
+  uses `SessionManager`, and never references OpenRouter API names. The behavior-v2 smoke evidence
+  is regenerated from an actual Pi 1.8.0 run.
+
 ## [0.6.12] - 2026-12-07
 
 ### Fixed
