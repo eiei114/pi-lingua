@@ -34,7 +34,7 @@ outside JSON Schema no longer enforce tool arguments, and loosely typed values m
 be coerced before validation. The pi-ai npm package also no longer re-exports
 TypeBox. pi-lingua does not define tool argument schemas or use TypeBox/`StringEnum`,
 so neither change requires a source migration. The
-existing public peer dependency wildcards remain unchanged. The exact SDK 1.7.0
+existing public peer dependency wildcards remain unchanged. The exact SDK 1.8.0
 development pins typecheck this package's used APIs, and the actual-host smoke
 verifies only the five paths listed below. The interactive `/lingua:model` and
 `/lingua:effort` selectors are covered by typecheck and unit tests, not by the
@@ -55,6 +55,29 @@ The one stale reference was this harness exporting `PI_TELEMETRY=0` to its child
 processes; 1.7.0 ignores the variable and reports nothing, so the harness no longer sets
 it. Isolation still comes from `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`,
 `PI_OFFLINE=1`, and `--offline`, all of which 1.7.0 supports.
+
+[Pi v1.8.0](https://github.com/earendil-works/pi/releases/tag/v1.8.0) ships three
+extension-facing breaking changes, and none touches a pi-lingua code path.
+`getShellConfig()` now returns `commandTransport: "env"` for Git Bash and other
+`bash.exe` on Windows (command in `SHELL_COMMAND_ENV_VAR` = `PI_BASH_COMMAND`, not
+appended to `args`); `SessionManager.open(path)` without `sessionDir` creates new
+sessions in the default directory of the session's cwd; and OpenRouter's
+chat-completions image API is renamed `openrouter-images` → `openrouter-chat-images`.
+pi-lingua never spawns a shell or calls `getShellConfig()`, never uses
+`SessionManager`, and never references OpenRouter API names: `getShellConfig`,
+`SessionManager`, and `openrouter` appear nowhere in `lib/`, `extensions/`,
+`scripts/`, or `tests/`. Its runtime surface is the input hook, extension
+command/UI APIs, `getAgentDir()`, pi-ai model-runtime helpers, and pi-tui rendering;
+the sinks use `node:fs` and HTTP (AnkiConnect), not shells. The `host_shell` case
+launches the pinned CLI from the harness's own native shell (`/bin/sh` on Linux,
+PowerShell on Windows), not from `getShellConfig()`, so the `commandTransport`
+change cannot affect it, and the Windows CI job proves that boundary against the
+actual 1.8.0 CLI. The harness runs Pi with `--no-session` and an explicit
+`PI_CODING_AGENT_SESSION_DIR`, so the `SessionManager.open()` default-directory
+change is also out of scope. The 1.8.0 lockfile refresh only moves the pi-sdk
+family (including transitive `pi-codemode`, `pi-mcp`, `pi-schema`, `pi-telemetry`)
+plus the `cross-spawn` 7.1.2 and `minimatch` 11.0.9 security pins of
+pi-coding-agent 1.8.0; the published peer wildcards are unchanged.
 
 The five cases verify:
 
