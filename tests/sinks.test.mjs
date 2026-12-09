@@ -410,7 +410,7 @@ function directAnkiConfig() {
 for (const { name, reason, respond } of [
   {
     name: "an AnkiConnect error",
-    reason: "cannot create note because it is a duplicate",
+    reason: "deck was not found",
     respond: (reason) => Response.json({ result: null, error: reason }),
   },
   {
@@ -444,6 +444,85 @@ for (const { name, reason, respond } of [
     assert.equal(existsSync(config.sinks.anki.tsvPath), false);
   });
 }
+
+function duplicateResponse() {
+  return Response.json({ result: null, error: "cannot create note because it is a duplicate" });
+}
+
+test("a duplicate first card does not stop the rest of the batch", async (t) => {
+  const config = directAnkiConfig();
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    const { action, params } = JSON.parse(options.body);
+    requests.push([action, params?.note.fields.Front]);
+    if (action === "version") return Response.json({ result: 6, error: null });
+    if (params.note.fields.Front === "fix") return duplicateResponse();
+    return Response.json({ result: 123, error: null });
+  });
+
+  const result = await ankiSink.write(review({ vocabulary: [
+    { from: "fix", to: "resolve" },
+    { from: "test", to: "verify" },
+    { from: "finish", to: "complete" },
+  ] }), config);
+  assert.deepEqual(result, {
+    sinkId: "anki",
+    status: "written",
+    detail: "added 2 note(s) to Deck::X, 1 already present: fix",
+  });
+  assert.deepEqual(requests, [
+    ["version", undefined],
+    ["addNote", "fix"],
+    ["addNote", "test"],
+    ["addNote", "finish"],
+  ]);
+  assert.equal(existsSync(config.sinks.anki.tsvPath), false);
+});
+
+test("a batch already in the deck is skipped, whatever case AnkiConnect answers in", async (t) => {
+  const config = directAnkiConfig();
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    const { action, params } = JSON.parse(options.body);
+    requests.push([action, params?.note.fields.Front]);
+    if (action === "version") return Response.json({ result: 6, error: null });
+    return Response.json({ result: null, error: "Cannot Create Note because IT IS A DUPLICATE" });
+  });
+
+  const result = await ankiSink.write(review({ vocabulary: [
+    { from: "fix", to: "resolve" },
+    { from: "test", to: "verify" },
+  ] }), config);
+  assert.deepEqual(result, {
+    sinkId: "anki",
+    status: "skipped",
+    detail: "added 0 note(s) to Deck::X, 2 already present: fix, test",
+  });
+  assert.deepEqual(requests, [["version", undefined], ["addNote", "fix"], ["addNote", "test"]]);
+  assert.equal(existsSync(config.sinks.anki.tsvPath), false);
+});
+
+test("a real error after a duplicate still names the confirmed count and the failing card", async (t) => {
+  const config = directAnkiConfig();
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    const { action, params } = JSON.parse(options.body);
+    if (action === "version") return Response.json({ result: 6, error: null });
+    if (params.note.fields.Front === "fix") return duplicateResponse();
+    return Response.json({ result: null, error: "model was not found" });
+  });
+
+  const result = await ankiSink.write(review({ vocabulary: [
+    { from: "fix", to: "resolve" },
+    { from: "test", to: "verify" },
+    { from: "finish", to: "complete" },
+  ] }), config);
+  assert.deepEqual(result, {
+    sinkId: "anki",
+    status: "failed",
+    detail: 'AnkiConnect: confirmed 1 of 3 requested card(s); no confirmation for card 2 ("test"): model was not found',
+  });
+  assert.equal(existsSync(config.sinks.anki.tsvPath), false);
+});
 
 test("the anki sink still reports all notes on full direct success", async (t) => {
   const config = directAnkiConfig();
