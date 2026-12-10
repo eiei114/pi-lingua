@@ -211,9 +211,15 @@ field becomes a space, so text you paste cannot forge a heading or a new bullet.
 talks to the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on on `127.0.0.1:8765`.
 If the add-on is not installed or Anki is not running, the cards are written to `tsvPath` instead and
 the command tells you why — the review is never lost silently. `mode: "tsv"` skips the add-on
-entirely and always writes the file for Anki's importer (Front / Back / Tags columns). A tab or a
-newline inside a vocabulary field or a deck name becomes a space there, so the row and its columns
-survive intact.
+entirely and always writes the file for Anki's importer (Front / Back / Tags / Deck columns). A tab
+or a newline inside a vocabulary field or a deck name becomes a space there, so the row and its
+columns survive intact.
+
+A file that does not exist yet — or exists but is empty — opens with Anki's
+[text-import header](https://docs.ankiweb.net/importing/text-files.html#file-headers)
+(`#separator:tab`, `#html:false`, `#tags column:3`, `#deck column:4`), so Anki reads the columns as
+written and the import dialog needs no hand-mapping. Later writes append bare rows only: the header
+stays at the top, and an existing file without one keeps working as before.
 
 Pushing the same review twice is safe: a word that is already in the deck is reported as
 `already present` instead of failing the batch, so the words that are new still land and the command

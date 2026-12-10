@@ -1,7 +1,8 @@
-import { appendFile, mkdir } from "node:fs/promises";
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { expandHome, type LinguaConfig } from "../config.ts";
 import type { PromptReview, VocabularySuggestion } from "../review.ts";
+import { hasContent, withPathWriteLock } from "./append.ts";
 import {
   describeError,
   failed,
@@ -15,6 +16,21 @@ export const ANKI_CONNECT_TIMEOUT_MS = 2500;
 export const ANKI_MODEL_NAME = "Basic";
 
 /**
+ * Anki's text importer reads `#key:value` lines at the top of a file (Anki 2.1.54+,
+ * <https://docs.ankiweb.net/importing/text-files.html#file-headers>), so the fallback file says how
+ * to read itself instead of leaving the import dialog to guess: tab-separated, no HTML, tags in
+ * column 3 and the deck in column 4. The column numbers are 1-based and follow
+ * `renderAnkiTsvRows` (Front / Back / Tags / Deck); Anki keeps those two out of the field mapping
+ * and maps the remaining columns to the note type's fields in order.
+ */
+export const ANKI_TSV_HEADER = [
+  "#separator:tab",
+  "#html:false",
+  "#tags column:3",
+  "#deck column:4",
+].join("\n");
+
+/**
  * One TSV cell. A tab or a newline inside a model-written field or a configured deck name would
  * shift every later column and split the card over two lines, so each run collapses to one space
  * and the cell is trimmed. The rest of the text is kept as written.
@@ -23,7 +39,7 @@ function tsvCell(value: string): string {
   return value.replace(/[\t\r\n]+/g, " ").trim();
 }
 
-/** Tab-separated columns Anki's file importer maps to Front / Back / Tags. */
+/** Tab-separated Front / Back / Tags / Deck columns, declared to Anki's importer by `ANKI_TSV_HEADER`. */
 export function renderAnkiTsvRows(review: PromptReview, deck: string): string {
   const tags = tsvCell(
     ["pi-lingua", review.targetLanguageTag, review.createdAt.slice(0, 10)]
@@ -121,8 +137,17 @@ async function writeTsv(
   const path = expandHome(config.sinks.anki.tsvPath);
   const rows = renderAnkiTsvRows(review, config.sinks.anki.deck);
   try {
-    await mkdir(dirname(path), { recursive: true });
-    await appendFile(path, `${rows}\n`, "utf8");
+    await withPathWriteLock(path, async () => {
+      await mkdir(dirname(path), { recursive: true });
+      if (await hasContent(path)) {
+        await appendFile(path, `${rows}\n`, "utf8");
+      } else {
+        // Create with the header first so the file always opens with the import directives. A
+        // non-empty file keeps appending bare rows: Anki only reads `#` lines at the top, so one
+        // written later would be imported as a card of its own.
+        await writeFile(path, `${ANKI_TSV_HEADER}\n${rows}\n`, "utf8");
+      }
+    });
     return {
       sinkId: ANKI_SINK_ID,
       status: "written",

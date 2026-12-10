@@ -1,32 +1,12 @@
-import { appendFile, mkdir, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expandHome, type LinguaConfig } from "../config.ts";
 import type { PromptReview } from "../review.ts";
 import { normalizeInline, renderSpeakingGuide } from "../render.ts";
+import { hasContent, withPathWriteLock } from "./append.ts";
 import { describeError, failed, type ReviewSink, type SinkResult } from "./types.ts";
 
 export const MARKDOWN_LOG_SINK_ID = "markdown-log";
-
-const pathWriteQueues = new Map<string, Promise<void>>();
-
-/** Serialize writes to one daily log while allowing independent paths to proceed concurrently. */
-async function withPathWriteLock<T>(filePath: string, operation: () => Promise<T>): Promise<T> {
-  const previous = pathWriteQueues.get(filePath) ?? Promise.resolve();
-  let release!: () => void;
-  const current = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const queued = previous.then(() => current);
-  pathWriteQueues.set(filePath, queued);
-
-  await previous;
-  try {
-    return await operation();
-  } finally {
-    release();
-    if (pathWriteQueues.get(filePath) === queued) pathWriteQueues.delete(filePath);
-  }
-}
 
 /** Local calendar date, not UTC, so a review lands in the file the user is living in. */
 export function localDateKey(isoTimestamp: string): string {
@@ -123,19 +103,6 @@ export function renderReviewLogSection(review: PromptReview): string {
   // Two newlines: one closes the last line, the second separates this section from the next one.
   lines.push("", "");
   return lines.join("\n");
-}
-
-/**
- * True only when the log file already carries content. Checking size rather than existence means a
- * file left empty by an interrupted write still gets its frontmatter on the next attempt.
- */
-async function hasContent(filePath: string): Promise<boolean> {
-  try {
-    const info = await stat(filePath);
-    return info.size > 0;
-  } catch {
-    return false;
-  }
 }
 
 export const markdownLogSink: ReviewSink = {
