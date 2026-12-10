@@ -15,6 +15,23 @@ This project follows semantic versioning.
   uses `SessionManager`, and never references OpenRouter API names. The behavior-v2 smoke evidence
   is regenerated from an actual Pi 1.8.0 run.
 
+## [0.6.14] - 2026-12-10
+
+### Fixed
+
+- Write Anki's text-import header once into the TSV fallback so the file imports as written.
+  `writeTsv` appended bare Front / Back / Tags / Deck rows and nothing that told Anki how to read
+  them, so the import dialog had to be told the separator, that HTML is off, and which column holds
+  the tags and which holds the deck — a wrong guess imported the tags column as a field, on the path
+  that runs precisely when a review would otherwise be lost. A file that does not exist yet, or
+  exists with size 0 (the same rule the daily review log uses), now opens with `#separator:tab`,
+  `#html:false`, `#tags column:3` and `#deck column:4` — the `#key:value` headers Anki 2.1.54+ reads
+  at the top of a text file — followed by one row per vocabulary item. Writes to a non-empty file
+  still append bare rows only, so an existing file stays valid and no header can land mid-file where
+  Anki would import it as a card of its own. Row rendering, the `tsvCell` collapsing of tabs and
+  newlines, the tag set, the trailing newline and the `wrote N card row(s) as TSV` detail are
+  unchanged, and the AnkiConnect path is untouched.
+
 ## [0.6.13] - 2026-12-10
 
 ### Fixed

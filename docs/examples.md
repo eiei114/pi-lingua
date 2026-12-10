@@ -83,6 +83,11 @@ The fallback is deliberate: a review that silently never reaches the deck is wor
 duplicate is already in the deck, so it counts as `already present` and the rest of the batch is
 still added.
 
+The written file opens with Anki's text-import header (`#separator:tab`, `#html:false`,
+`#tags column:3`, `#deck column:4`) the first time it is created, so importing it maps Front / Back /
+Tags / Deck without hand-picking the columns. Later pushes append rows only, and a file that already
+holds rows keeps them as they are.
+
 ## Turning it off for a while
 
 ```

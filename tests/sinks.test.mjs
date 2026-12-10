@@ -14,7 +14,7 @@ const {
   yamlScalar,
   reviewLogPath,
 } = await import("../lib/sinks/markdown-log.ts");
-const { ankiSink, buildAnkiNote, probeAnkiConnect, renderAnkiTsvRows } = await import(
+const { ANKI_TSV_HEADER, ankiSink, buildAnkiNote, probeAnkiConnect, renderAnkiTsvRows } = await import(
   "../lib/sinks/anki.ts"
 );
 const { formatSinkResults, runSinks } = await import("../lib/sinks/dispatch.ts");
@@ -41,6 +41,16 @@ function tempConfig(reviewLogDir) {
   config.sinks.anki.tsvPath = join(reviewLogDir, "anki-cards.tsv");
   return config;
 }
+
+function tsvAnkiConfig() {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-anki-tsv-")));
+  config.sinks.anki.enabled = true;
+  config.sinks.anki.mode = "tsv";
+  return config;
+}
+
+/** How many `#` lines Anki reads before the first card row. */
+const HEADER_LINES = ANKI_TSV_HEADER.split("\n").length;
 
 test("the log file is keyed by local date", () => {
   assert.equal(localDateKey("2026-09-21T09:12:00.000Z"), "2026-09-21");
@@ -364,9 +374,7 @@ test("a gloss that is only a tab or a newline leaves no empty parenthesis", () =
 });
 
 test("the fallback TSV file holds one row per vocabulary item", async () => {
-  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-anki-escape-")));
-  config.sinks.anki.enabled = true;
-  config.sinks.anki.mode = "tsv";
+  const config = tsvAnkiConfig();
   const vocabulary = [
     { from: "set\tup", to: "configure" },
     { from: "line\nbreak", to: "wrap", gloss: "two\nlines" },
@@ -378,11 +386,82 @@ test("the fallback TSV file holds one row per vocabulary item", async () => {
 
   const content = readFileSync(result.path, "utf8");
   assert.ok(content.endsWith("\n"), "writeTsv still terminates the last row");
-  const lines = content.slice(0, -1).split("\n");
+  const lines = content.slice(0, -1).split("\n").slice(HEADER_LINES);
   assert.equal(lines.length, vocabulary.length);
   for (const line of lines) {
     assert.equal(line.split("\t").length, 4, `front / back / tags / deck in ${JSON.stringify(line)}`);
   }
+});
+
+test("a first write to an absent TSV file opens with the Anki import header", async () => {
+  const config = tsvAnkiConfig();
+  assert.equal(existsSync(config.sinks.anki.tsvPath), false, "the fallback file must be absent first");
+
+  const result = await ankiSink.write(
+    review({ vocabulary: [{ from: "fix", to: "resolve", gloss: "強度" }, { from: "bug", to: "defect" }] }),
+    config,
+  );
+  assert.equal(result.status, "written");
+  assert.match(result.detail, /wrote 2 card row\(s\) as TSV/);
+
+  const content = readFileSync(result.path, "utf8");
+  assert.ok(content.endsWith("\n"), "writeTsv still terminates the last row");
+  const lines = content.slice(0, -1).split("\n");
+  assert.deepEqual(lines.slice(0, HEADER_LINES), [
+    "#separator:tab",
+    "#html:false",
+    "#tags column:3",
+    "#deck column:4",
+  ]);
+  assert.deepEqual(lines.slice(HEADER_LINES), [
+    "fix\tresolve (強度)\tpi-lingua en 2026-09-21\tEnglish::PromptReview",
+    "bug\tdefect\tpi-lingua en 2026-09-21\tEnglish::PromptReview",
+  ]);
+});
+
+test("a second write to a non-empty TSV file appends rows and no second header", async () => {
+  const config = tsvAnkiConfig();
+  const first = await ankiSink.write(review({ vocabulary: [{ from: "fix", to: "resolve" }] }), config);
+  const second = await ankiSink.write(
+    review({ vocabulary: [{ from: "bug", to: "defect" }], createdAt: "2026-09-22T09:12:00.000Z" }),
+    config,
+  );
+  assert.equal(second.status, "written");
+  assert.equal(second.path, first.path);
+
+  const content = readFileSync(first.path, "utf8");
+  assert.equal(content.match(/^#/gm).length, HEADER_LINES, "the header is written once, at the top");
+  assert.deepEqual(content.slice(0, -1).split("\n").slice(HEADER_LINES), [
+    "fix\tresolve\tpi-lingua en 2026-09-21\tEnglish::PromptReview",
+    "bug\tdefect\tpi-lingua en 2026-09-22\tEnglish::PromptReview",
+  ]);
+});
+
+test("a TSV file left empty by an interrupted write gets its header back", async () => {
+  const config = tsvAnkiConfig();
+  writeFileSync(config.sinks.anki.tsvPath, "", "utf8");
+
+  const result = await ankiSink.write(review(), config);
+  assert.equal(result.status, "written");
+  const content = readFileSync(result.path, "utf8");
+  assert.equal(content.match(/^#/gm).length, HEADER_LINES, "an empty file is re-created with the header");
+  assert.ok(content.startsWith(`${ANKI_TSV_HEADER}\n`));
+  assert.deepEqual(content.slice(0, -1).split("\n").slice(HEADER_LINES), [
+    "fix\tresolve (強度)\tpi-lingua en 2026-09-21\tEnglish::PromptReview",
+  ]);
+});
+
+test("the header column markers point at the columns the rows actually write", () => {
+  assert.equal(ANKI_TSV_HEADER.split("\n").length, HEADER_LINES);
+  const marker = (key) => {
+    const line = ANKI_TSV_HEADER.split("\n").find((candidate) => candidate.startsWith(`#${key}:`));
+    assert.ok(line, `the header declares ${key}`);
+    return Number(line.slice(key.length + 2));
+  };
+  const columns = renderAnkiTsvRows(review(), "English::PromptReview").split("\t");
+  assert.equal(columns.length, 4, "front / back / tags / deck");
+  assert.equal(columns[marker("tags column") - 1], "pi-lingua en 2026-09-21");
+  assert.equal(columns[marker("deck column") - 1], "English::PromptReview");
 });
 
 test("the anki note payload targets the configured deck", () => {
