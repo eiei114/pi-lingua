@@ -142,9 +142,12 @@ native_language_alt: Japanese
 first review stays in `target_language` and `native_language`. Both stay single values rather than
 turning `target_language` into a list, so Obsidian keeps one property type per key across the vault,
 and a day that mixes three or more pairs names the first two. Sections are never rewritten: each one
-keeps the labels of the review that produced it. A log whose frontmatter cannot be parsed is left
-untouched and reported as `markdown-log: failed — …` instead of gaining a section the properties
-would contradict.
+keeps the labels of the review that produced it. Only the four language properties are read, so
+whatever else you add to the block — `tags:`, a comment, an unindented `- study` line, a property
+name in quotes — survives the rewrite byte for byte. A log whose frontmatter cannot be parsed
+(unterminated, a stray line, a block scalar, an unmatched quote, a collection, a language property
+named twice) is left untouched and reported as `markdown-log: failed — …` instead of gaining a
+section the properties would contradict.
 
 ## Learning a language other than English
 

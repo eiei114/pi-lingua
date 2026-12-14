@@ -812,6 +812,60 @@ test("a rewrite keeps the properties the user added to the block", async () => {
   );
 });
 
+test("a block the user edited keeps its valid YAML and its labels", async () => {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-hand-edited-")));
+  const path = reviewLogPath(config, review());
+  const date = localDateKey(review().createdAt);
+  writeFileSync(
+    path,
+    frontmatter(
+      `date: ${date}`,
+      "target_language: English # learning",
+      "'native_language': Japanese",
+      "tags:",
+      "- study",
+      "weekly: 2",
+    ) + renderReviewLogSection(review()),
+    "utf8",
+  );
+
+  const result = await markdownLogSink.write(frenchReview({ createdAt: "2026-09-21T10:30:00.000Z" }), config);
+  assert.equal(result.status, "written");
+  assert.equal(
+    readFileSync(path, "utf8"),
+    frontmatter(
+      `date: ${date}`,
+      "target_language: English # learning",
+      "'native_language': Japanese",
+      "target_language_alt: French",
+      "native_language_alt: Japanese",
+      "tags:",
+      "- study",
+      "weekly: 2",
+    ) + renderReviewLogSection(review()) + renderReviewLogSection(frenchReview({ createdAt: "2026-09-21T10:30:00.000Z" })),
+    "a trailing comment, a quoted key and an unindented sequence are all still YAML",
+  );
+});
+
+test("a trailing comment does not make the same pair look like a second one", async () => {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-comment-pair-")));
+  const path = reviewLogPath(config, review());
+  const date = localDateKey(review().createdAt);
+  const before = frontmatter(
+    `date: ${date}`,
+    "target_language: English # learning",
+    "native_language: Japanese # native",
+  ) + renderReviewLogSection(review());
+  writeFileSync(path, before, "utf8");
+
+  const result = await markdownLogSink.write(review({ createdAt: "2026-09-21T10:30:00.000Z" }), config);
+  assert.equal(result.status, "written");
+
+  const content = readFileSync(path, "utf8");
+  assert.equal(content.slice(0, before.length), before, "the block is not rewritten for the same pair");
+  assert.doesNotMatch(content, /_alt:/, "one pair needs no alt property");
+});
+
 test("a log file the user wrote without frontmatter keeps appending sections", async () => {
   const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-no-frontmatter-")));
   const path = reviewLogPath(config, review());
@@ -842,6 +896,18 @@ for (const [name, content] of [
   [
     "a label with no value",
     "---\ndate: 2026-09-21\ntarget_language:\nnative_language: Japanese\n---\n\n",
+  ],
+  [
+    "a label with a block scalar",
+    "---\ndate: 2026-09-21\ntarget_language: English\nnative_language: |-\n  Japanese\n---\n\n",
+  ],
+  [
+    "an unmatched single quote",
+    "---\ndate: 2026-09-21\ntarget_language: 'English\nnative_language: Japanese\n---\n\n",
+  ],
+  [
+    "text after a closed quoted scalar",
+    '---\ndate: 2026-09-21\ntarget_language: "English" French\nnative_language: Japanese\n---\n\n',
   ],
   [
     "a language property named twice",

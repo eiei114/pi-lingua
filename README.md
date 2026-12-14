@@ -211,7 +211,10 @@ adds the second one as `target_language_alt` and `native_language_alt`, so the n
 true whatever its sections hold. The alt properties stay single values instead of turning
 `target_language` into a list, which keeps one Obsidian property type per key across the vault; a day
 that mixes three or more pairs names the first two. Every section keeps the labels of the review that
-produced it, and a log whose frontmatter cannot be parsed is left untouched and reported as a failed
+produced it. Only the four language properties are read, so anything else you add to the block —
+`tags:`, a comment, an unindented `- study` line, a property name in quotes — is kept byte-identical.
+A log whose frontmatter cannot be parsed (unterminated, a stray line, a block scalar, an unmatched
+quote, a collection, a language property named twice) is left untouched and reported as a failed
 sink rather than gaining a section the properties would contradict.
 
 ### Anki

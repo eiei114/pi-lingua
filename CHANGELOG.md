@@ -29,10 +29,12 @@ This project follows semantic versioning.
   / `native_language_alt`. The alt properties stay single scalars instead of turning
   `target_language` into a list, so the property keeps one Obsidian type in every note of the vault;
   a day that mixes three or more pairs names the first two. Sections are untouched, properties the
-  user added to the block survive the rewrite, a day that keeps one pair writes byte-identical
-  output, `yamlScalar` still quotes a malformed label in every pair entry, and a block that cannot
-  be parsed leaves the file untouched and reports a `failed` sink result instead of appending a
-  mismatched pair.
+  user added to the block survive the rewrite — including trailing comments, quoted property names
+  and unindented YAML sequences — a day that keeps one pair writes byte-identical output, and
+  `yamlScalar` still quotes a malformed label in every pair entry. A block that cannot be parsed
+  (unterminated, a stray line, a block scalar, an unmatched quote, a collection, or a language
+  property named twice) leaves the file untouched and reports a `failed` sink result instead of
+  appending a mismatched pair.
 
 ## [0.6.14] - 2026-12-10
 
