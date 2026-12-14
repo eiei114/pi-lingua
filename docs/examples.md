@@ -124,6 +124,28 @@ native_language: Japanese
   - fix → resolve (強度)
 ```
 
+A day that switches pairs names both, so the note's properties keep telling the truth:
+
+```markdown
+---
+date: 2026-09-21
+target_language: English
+native_language: Japanese
+target_language_alt: French
+native_language_alt: Japanese
+---
+
+## 10:30 · Japanese → French
+```
+
+`target_language_alt` and `native_language_alt` hold the second pair of the day; the pair of the
+first review stays in `target_language` and `native_language`. Both stay single values rather than
+turning `target_language` into a list, so Obsidian keeps one property type per key across the vault,
+and a day that mixes three or more pairs names the first two. Sections are never rewritten: each one
+keeps the labels of the review that produced it. A log whose frontmatter cannot be parsed is left
+untouched and reported as `markdown-log: failed — …` instead of gaining a section the properties
+would contradict.
+
 ## Learning a language other than English
 
 ```json
