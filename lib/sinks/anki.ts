@@ -13,7 +13,48 @@ import {
 
 export const ANKI_SINK_ID = "anki";
 export const ANKI_CONNECT_TIMEOUT_MS = 2500;
+export const ANKI_CONNECT_TIMEOUT_ENV = "PI_LINGUA_ANKI_TIMEOUT_MS";
+export const ANKI_CONNECT_MAX_TIMEOUT_MS = 60_000;
 export const ANKI_MODEL_NAME = "Basic";
+
+/**
+ * `PI_LINGUA_ANKI_TIMEOUT_MS` is the only dial the operator has for a cold or busy Anki, so it is
+ * parsed strictly: plain decimal digits only. `"0"`, `"-1"`, `"2.5"`, `"2500ms"`, `"  "` and an
+ * empty string are all ignored, which keeps the deadline in place instead of removing or shrinking
+ * it, and a value above `ANKI_CONNECT_MAX_TIMEOUT_MS` uses the ceiling rather than the raw number
+ * so a mistyped extra digit cannot make `/lingua:card` look hung.
+ *
+ * Resolution order (explicit argument > `PI_LINGUA_ANKI_TIMEOUT_MS` > `ANKI_CONNECT_TIMEOUT_MS`)
+ * follows pi-localgpt's MCP client, so a reader of either repository sees one convention.
+ */
+const STRICT_POSITIVE_INTEGER = /^[1-9]\d*$/;
+
+export function resolveAnkiConnectTimeoutMs(
+  explicitMs?: number,
+  env: Record<string, string | undefined> = process.env,
+): number {
+  if (explicitMs !== undefined && Number.isInteger(explicitMs) && explicitMs > 0) {
+    return Math.min(explicitMs, ANKI_CONNECT_MAX_TIMEOUT_MS);
+  }
+  const configured = (env[ANKI_CONNECT_TIMEOUT_ENV] ?? "").trim();
+  if (!STRICT_POSITIVE_INTEGER.test(configured)) return ANKI_CONNECT_TIMEOUT_MS;
+  return Math.min(Number(configured), ANKI_CONNECT_MAX_TIMEOUT_MS);
+}
+
+/**
+ * A timeout is not a broken configuration: AnkiConnect answers only after Anki's collection is open
+ * and loaded, so a cold or large collection regularly exceeds the 2.5-second default. Naming the
+ * default, the dial and the limit in one sentence keeps the failure actionable.
+ */
+export class AnkiConnectTimeoutError extends Error {
+  readonly timeoutMs: number;
+
+  constructor(timeoutMs: number) {
+    super(`AnkiConnect did not answer within ${timeoutMs} ms; set ${ANKI_CONNECT_TIMEOUT_ENV} to allow a slower Anki`);
+    this.name = "AnkiConnectTimeoutError";
+    this.timeoutMs = timeoutMs;
+  }
+}
 
 /**
  * Anki's text importer reads `#key:value` lines at the top of a file (Anki 2.1.54+,
@@ -95,10 +136,16 @@ function isAnkiDuplicateError(error: unknown): boolean {
 export async function callAnkiConnect(
   endpoint: string,
   body: unknown,
-  timeoutMs = ANKI_CONNECT_TIMEOUT_MS,
+  timeoutMs?: number,
+  env: Record<string, string | undefined> = process.env,
 ): Promise<AnkiConnectResponse> {
+  const limitMs = resolveAnkiConnectTimeoutMs(timeoutMs, env);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, limitMs);
   try {
     const response = await fetch(endpoint, {
       method: "POST",
@@ -108,6 +155,9 @@ export async function callAnkiConnect(
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return (await response.json()) as AnkiConnectResponse;
+  } catch (error) {
+    if (timedOut) throw new AnkiConnectTimeoutError(limitMs);
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -118,14 +168,22 @@ export async function callAnkiConnect(
  * rather than assumed. A failed probe is never silent: the caller falls back to a TSV file and
  * reports the reason, because a review that quietly never reaches the deck is worse than an
  * explicit "install the add-on".
+ *
+ * `timedOut` lets the caller report a slow Anki as a slow Anki: the install advice would be wrong
+ * there, because the add-on is running and the collection is simply still loading.
  */
-export async function probeAnkiConnect(endpoint: string): Promise<{ ok: true } | { ok: false; detail: string }> {
+export async function probeAnkiConnect(
+  endpoint: string,
+  timeoutMs?: number,
+  env: Record<string, string | undefined> = process.env,
+): Promise<{ ok: true } | { ok: false; detail: string; timedOut?: boolean }> {
   try {
-    const response = await callAnkiConnect(endpoint, { action: "version", version: 6 });
+    const response = await callAnkiConnect(endpoint, { action: "version", version: 6 }, timeoutMs, env);
     if (response.error) return { ok: false, detail: String(response.error) };
     return { ok: true };
   } catch (error) {
-    return { ok: false, detail: describeError(error) };
+    const timedOut = error instanceof AnkiConnectTimeoutError;
+    return { ok: false, detail: describeError(error), ...(timedOut ? { timedOut } : {}) };
   }
 }
 
@@ -178,12 +236,18 @@ export const ankiSink: ReviewSink = {
       return writeTsv(review, config, "Anki file import maps Front / Back / Tags");
     }
 
-    const probe = await probeAnkiConnect(endpoint);
+    // One resolution per push, so the probe, every card and the failure text all quote the same
+    // deadline even if the environment changes mid-command.
+    const timeoutMs = resolveAnkiConnectTimeoutMs();
+
+    const probe = await probeAnkiConnect(endpoint, timeoutMs);
     if (!probe.ok) {
       return writeTsv(
         review,
         config,
-        `AnkiConnect did not answer at ${endpoint} (${probe.detail}); install and start the AnkiConnect add-on to push directly`,
+        probe.timedOut
+          ? probe.detail
+          : `AnkiConnect did not answer at ${endpoint} (${probe.detail}); install and start the AnkiConnect add-on to push directly`,
       );
     }
 
@@ -199,7 +263,7 @@ export const ankiSink: ReviewSink = {
     );
     for (const item of review.vocabulary) {
       try {
-        const response = await callAnkiConnect(endpoint, buildAnkiNote(item, review, deck));
+        const response = await callAnkiConnect(endpoint, buildAnkiNote(item, review, deck), timeoutMs);
         if (response.error) {
           if (!isAnkiDuplicateError(response.error)) return addFailed(item.from, String(response.error));
           present.push(item.from);

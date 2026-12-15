@@ -3,7 +3,7 @@
 > Living roadmap for `pi-lingua`. Update it whenever a release ships, a major item is resolved, or
 > the seed backlog is exhausted.
 
-Status snapshot date: **2026-12-15**.
+Status snapshot date: **2026-12-16**.
 
 ---
 
@@ -11,11 +11,11 @@ Status snapshot date: **2026-12-15**.
 
 | Aspect | State |
 |---|---|
-| Version | `0.6.16` |
+| Version | `0.7.0` |
 | Published to npm | published via npm Trusted Publishing (`auto-release.yml` → `publish.yml`, both manual `workflow_dispatch`) |
-| Stage | v1 implementation complete; `0.6.16` prepared in the repository, npm release pending |
+| Stage | v1 implementation complete; `0.7.0` prepared in the repository, npm release pending |
 | Language pairs | target / native configured by settings; English and Japanese are the defaults |
-| Sinks | `markdown-log` (auto), `anki` (manual) |
+| Sinks | `markdown-log` (auto), `anki` (manual; `PI_LINGUA_ANKI_TIMEOUT_MS` raises its AnkiConnect deadline) |
 
 ## 2. Invariants (do not regress)
 

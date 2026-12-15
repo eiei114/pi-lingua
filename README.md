@@ -244,6 +244,17 @@ Pushing the same review twice is safe: a word that is already in the deck is rep
 `already present` instead of failing the batch, so the words that are new still land and the command
 tells you which ones were already there.
 
+#### A slower Anki
+
+AnkiConnect only answers once Anki's collection is open and loaded, so a cold Anki or a large deck
+regularly needs more than the 2.5-second default. `PI_LINGUA_ANKI_TIMEOUT_MS` raises that deadline
+for the probe and for every card of the same `/lingua:card` push (ceiling: 60 000 ms). Only plain
+decimal digits are read: `0`, `-1`, `2.5`, `2500ms` and an empty value all keep the 2 500 ms default
+rather than removing or shrinking the deadline, and anything above the ceiling uses the ceiling.
+With the variable unset nothing changes. A push that still times out says so and names the dial:
+`AnkiConnect did not answer within 2500 ms; set PI_LINGUA_ANKI_TIMEOUT_MS to allow a slower Anki`.
+When the probe itself times out the cards still land in `tsvPath`, so the review is never lost.
+
 ## Package contents
 
 | Path | Purpose |

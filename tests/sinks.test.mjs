@@ -14,7 +14,18 @@ const {
   yamlScalar,
   reviewLogPath,
 } = await import("../lib/sinks/markdown-log.ts");
-const { ANKI_TSV_HEADER, ankiSink, buildAnkiNote, probeAnkiConnect, renderAnkiTsvRows } = await import(
+const {
+  ANKI_CONNECT_MAX_TIMEOUT_MS,
+  ANKI_CONNECT_TIMEOUT_ENV,
+  ANKI_CONNECT_TIMEOUT_MS,
+  ANKI_TSV_HEADER,
+  ankiSink,
+  buildAnkiNote,
+  callAnkiConnect,
+  probeAnkiConnect,
+  renderAnkiTsvRows,
+  resolveAnkiConnectTimeoutMs,
+} = await import(
   "../lib/sinks/anki.ts"
 );
 const { formatSinkResults, runSinks } = await import("../lib/sinks/dispatch.ts");
@@ -476,6 +487,125 @@ test("AnkiConnect probe failure is reported rather than thrown", async () => {
   const result = await probeAnkiConnect("http://127.0.0.1:1/unreachable");
   assert.equal(result.ok, false);
   assert.ok(result.detail.length > 0);
+});
+
+function envWith(value) {
+  return value === undefined ? {} : { [ANKI_CONNECT_TIMEOUT_ENV]: value };
+}
+
+/** Run a test body with PI_LINGUA_ANKI_TIMEOUT_MS set, restoring the previous value afterwards. */
+async function withTimeoutEnv(value, run) {
+  const previous = process.env[ANKI_CONNECT_TIMEOUT_ENV];
+  if (value === undefined) delete process.env[ANKI_CONNECT_TIMEOUT_ENV];
+  else process.env[ANKI_CONNECT_TIMEOUT_ENV] = value;
+  try {
+    return await run();
+  } finally {
+    if (previous === undefined) delete process.env[ANKI_CONNECT_TIMEOUT_ENV];
+    else process.env[ANKI_CONNECT_TIMEOUT_ENV] = previous;
+  }
+}
+
+test("the AnkiConnect deadline stays 2500 ms when the env knob is unset", () => {
+  assert.equal(ANKI_CONNECT_TIMEOUT_MS, 2500);
+  assert.equal(ANKI_CONNECT_MAX_TIMEOUT_MS, 60_000);
+  assert.equal(resolveAnkiConnectTimeoutMs(undefined, envWith(undefined)), 2500);
+  assert.equal(resolveAnkiConnectTimeoutMs(undefined, { [ANKI_CONNECT_TIMEOUT_ENV]: undefined }), 2500);
+});
+
+test("a plain decimal value raises the deadline inside the ceiling", () => {
+  assert.equal(resolveAnkiConnectTimeoutMs(undefined, envWith("10000")), 10_000);
+  assert.equal(resolveAnkiConnectTimeoutMs(undefined, envWith("2500")), 2_500);
+  assert.equal(resolveAnkiConnectTimeoutMs(undefined, envWith(" 7500 ")), 7_500);
+  assert.equal(resolveAnkiConnectTimeoutMs(undefined, envWith(String(ANKI_CONNECT_MAX_TIMEOUT_MS))), ANKI_CONNECT_MAX_TIMEOUT_MS);
+});
+
+test("a value above the ceiling uses the ceiling, not the raw value", () => {
+  assert.equal(resolveAnkiConnectTimeoutMs(undefined, envWith("60001")), ANKI_CONNECT_MAX_TIMEOUT_MS);
+  assert.equal(resolveAnkiConnectTimeoutMs(undefined, envWith("999999999")), ANKI_CONNECT_MAX_TIMEOUT_MS);
+});
+
+test("a malformed value falls back to the default instead of removing or shrinking the deadline", () => {
+  for (const value of ["0", "-1", "2.5", "abc", "", "   ", "2500ms", "02500", "+2500", "1e3", "0x9c4", "NaN"]) {
+    assert.equal(resolveAnkiConnectTimeoutMs(undefined, envWith(value)), 2500, JSON.stringify(value));
+  }
+});
+
+test("an explicit deadline wins over the env knob", () => {
+  assert.equal(resolveAnkiConnectTimeoutMs(5_000, envWith("10000")), 5_000);
+  assert.equal(resolveAnkiConnectTimeoutMs(0, envWith("10000")), 10_000, "an unusable argument falls through to the env knob");
+});
+
+test("the resolved value is the timer delay the AnkiConnect call sets", async (t) => {
+  const delays = [];
+  t.mock.method(globalThis, "setTimeout", (fn, delay) => {
+    delays.push(delay);
+    return { mockTimer: true };
+  });
+  t.mock.method(globalThis, "clearTimeout", () => {});
+  t.mock.method(globalThis, "fetch", async () => Response.json({ result: 6, error: null }));
+
+  for (const [value, expected] of [
+    [undefined, 2500],
+    ["10000", 10_000],
+    ["abc", 2500],
+    ["0", 2500],
+    ["999999", ANKI_CONNECT_MAX_TIMEOUT_MS],
+  ]) {
+    delays.length = 0;
+    await callAnkiConnect("http://127.0.0.1:8765", { action: "version", version: 6 }, undefined, envWith(value));
+    assert.deepEqual(delays, [expected], `timer delay for ${JSON.stringify(value)}`);
+  }
+});
+
+test("a hung AnkiConnect aborts at the effective limit and names the knob", async (t) => {
+  t.mock.method(globalThis, "fetch", (_url, options) => new Promise((_resolve, reject) => {
+    options.signal.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")));
+  }));
+
+  const error = await callAnkiConnect("http://127.0.0.1:8765", { action: "version", version: 6 }, 5, {})
+    .then(() => assert.fail("a hung AnkiConnect must not resolve"), (error) => error);
+  assert.equal(error.name, "AnkiConnectTimeoutError");
+  assert.equal(
+    error.message,
+    `AnkiConnect did not answer within 5 ms; set ${ANKI_CONNECT_TIMEOUT_ENV} to allow a slower Anki`,
+  );
+});
+
+test("the anki sink honors the env knob and the fallback reason names it", async (t) => {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-anki-env-timeout-")));
+  config.sinks.anki.enabled = true;
+  config.sinks.anki.mode = "ankiconnect";
+  config.sinks.anki.endpoint = "http://127.0.0.1:8765";
+  t.mock.method(globalThis, "fetch", (_url, options) => new Promise((_resolve, reject) => {
+    options.signal.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")));
+  }));
+
+  const result = await withTimeoutEnv("20", () => ankiSink.write(review(), config));
+  assert.equal(result.status, "written");
+  assert.match(
+    result.detail,
+    new RegExp(`wrote 1 card row\\(s\\) as TSV; AnkiConnect did not answer within 20 ms; set ${ANKI_CONNECT_TIMEOUT_ENV} to allow a slower Anki`),
+  );
+  assert.match(readFileSync(result.path, "utf8"), /fix\t/);
+});
+
+test("a timeout while adding cards names the knob and the effective limit", async (t) => {
+  const config = directAnkiConfig();
+  t.mock.method(globalThis, "fetch", (_url, options) => {
+    if (JSON.parse(options.body).action === "version") return Response.json({ result: 6, error: null });
+    return new Promise((_resolve, reject) => {
+      options.signal.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")));
+    });
+  });
+
+  const result = await withTimeoutEnv("20", () => ankiSink.write(review(), config));
+  assert.equal(result.status, "failed");
+  assert.match(
+    result.detail,
+    new RegExp(`no confirmation for card 1 \\("fix"\\): AnkiConnect did not answer within 20 ms; set ${ANKI_CONNECT_TIMEOUT_ENV} to allow a slower Anki`),
+  );
+  assert.equal(existsSync(config.sinks.anki.tsvPath), false);
 });
 
 function directAnkiConfig() {

@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 This project follows semantic versioning.
 
+## [0.7.0] - 2026-12-16
+
+### Added
+
+- Let `PI_LINGUA_ANKI_TIMEOUT_MS` raise the AnkiConnect deadline. The 2 500 ms default is generous
+  for a warm Anki, but AnkiConnect answers only after Anki's collection is open and loaded, so a
+  cold Anki or a large deck regularly exceeds it and `/lingua:card` reports a `failed` sink even
+  though nothing is misconfigured. The variable now raises the deadline for the probe and for every
+  card of the same push, up to a 60 000 ms ceiling. Resolution follows pi-localgpt's MCP client
+  (explicit argument > env > default) and the value is parsed strictly: plain decimal digits only,
+  so `0`, `-1`, `2.5`, `2500ms` and an empty value keep the default instead of removing or
+  shrinking the deadline, and a value above the ceiling uses the ceiling. No settings key, no new
+  dependency. A timeout failure now names the dial
+  (`AnkiConnect did not answer within 2500 ms; set PI_LINGUA_ANKI_TIMEOUT_MS to allow a slower Anki`).
+
 ## [Unreleased]
 
 ### Changed

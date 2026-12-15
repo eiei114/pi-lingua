@@ -88,6 +88,24 @@ The written file opens with Anki's text-import header (`#separator:tab`, `#html:
 Tags / Deck without hand-picking the columns. Later pushes append rows only, and a file that already
 holds rows keeps them as they are.
 
+## A slower Anki
+
+AnkiConnect answers only after Anki's collection is open and loaded, so a cold Anki or a large deck
+can exceed the 2 500 ms deadline on a healthy install. Raise it for the current shell:
+
+```bash
+export PI_LINGUA_ANKI_TIMEOUT_MS=10000
+```
+
+The variable applies to the probe and to every card of the same `/lingua:card` push. Its default is
+`2500` and its ceiling is `60000`; a value above the ceiling uses the ceiling. Only plain decimal
+digits are read, so `0`, `-1`, `2.5`, `2500ms` and an empty value all keep the 2 500 ms default rather
+than removing or shrinking the deadline. A push that times out reports it and names the dial:
+
+```
+anki: written /home/you/.pi/agent/lingua/anki-cards.tsv — wrote 2 card row(s) as TSV; AnkiConnect did not answer within 2500 ms; set PI_LINGUA_ANKI_TIMEOUT_MS to allow a slower Anki
+```
+
 ## Turning it off for a while
 
 ```
