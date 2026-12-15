@@ -7,7 +7,7 @@ import type {
 import { Box, Container, Spacer, Text } from "@earendil-works/pi-tui";
 import { watchFile, unwatchFile } from "node:fs";
 import { registerLinguaCommands, type LinguaStats } from "../lib/commands.ts";
-import { loadLinguaConfig } from "../lib/config.ts";
+import { formatSettingsWarnings, loadLinguaConfig, loadLinguaConfigWithReport } from "../lib/config.ts";
 import { settingsFilePath, writeLinguaSettings, type LinguaSettingsChange } from "../lib/settings.ts";
 import { evaluateEligibility } from "../lib/eligibility.ts";
 import { requestReviewerCompletion, resolveReviewerTarget } from "../lib/model.ts";
@@ -81,6 +81,11 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", async (_event, ctx) => {
     stopWatching?.();
     invalidateReviews();
+    // Report ignored settings keys once per session, bounded; a clean block stays silent.
+    const { warnings } = loadLinguaConfigWithReport(ctx.cwd, { projectTrusted: ctx.isProjectTrusted() });
+    if (ctx.hasUI && warnings.length > 0) {
+      ctx.ui.notify(formatSettingsWarnings(warnings), "warning");
+    }
     const path = settingsFilePath("global", ctx.cwd);
     let snapshot = JSON.stringify(configFor(ctx));
     const changed = () => {
@@ -287,6 +292,8 @@ export default function (pi: ExtensionAPI) {
 
   registerLinguaCommands(pi, {
     getConfig: (ctx) => configFor(ctx),
+    getSettingsWarnings: (ctx) =>
+      loadLinguaConfigWithReport(ctx.cwd, { projectTrusted: ctx.isProjectTrusted() }).warnings,
     isEnabled: (ctx) => isEnabled(ctx),
     persistSettings,
     getLastReview: () => lastReview,

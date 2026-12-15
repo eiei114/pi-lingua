@@ -15,6 +15,24 @@ This project follows semantic versioning.
   uses `SessionManager`, and never references OpenRouter API names. The behavior-v2 smoke evidence
   is regenerated from an actual Pi 1.8.0 run.
 
+## [0.6.16] - 2026-12-15
+
+### Added
+
+- Name the settings keys that were ignored instead of loading them silently. `applyOverrides`
+  tolerated unknown keys and unusable values on purpose — a config written for a newer version
+  still loads — but a wrong-cased key (`sinks.reviewlog`), a snake-cased one (`target_lang`), or a
+  value a known key cannot use (`"minWords": "3"`, `"explainIn": "Native"`, a bad `anki.mode`)
+  simply did nothing, and `/lingua:status` showed a plausible configuration that was not the one
+  in the file. `applyOverridesWithReport` now returns the config plus one warning per rejected key
+  or value, naming the full dotted path, the value read and the fallback in use
+  (`pi-lingua.sinks.reviewlog: unknown key, ignored; using defaults`). Session start emits the
+  warnings once, concatenated and bounded to 10 lines with the rest summarised as `(+N more)`,
+  and `/lingua:status` lists them all under `ignored settings (N):`. Loading never throws and
+  never drops the rest of a block: an unknown key changes no config value, an unusable value
+  falls back exactly as before, a clean block is byte-identical and silent, and a missing or
+  malformed settings file stays silent.
+
 ## [0.6.15] - 2026-12-14
 
 ### Fixed

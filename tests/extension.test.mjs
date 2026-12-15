@@ -687,3 +687,45 @@ test("OFF aborts pending reviews and late completion cannot restore the widget",
   assert.equal(ctx.state.widgets.size, 0);
   assert.equal(logFileCount(join(cwd, "reviews")), 0);
 });
+
+test("session start names ignored settings keys once; a clean block stays silent", async () => {
+  const agentSettings = join(process.env.PI_CODING_AGENT_DIR, "settings.json");
+  const cwd = mkdtempSync(join(tmpdir(), "pi-lingua-warnings-"));
+  writeFileSync(
+    agentSettings,
+    JSON.stringify({ "pi-lingua": { target_lang: "fr", sinks: { reviewlog: { dir: "notes" } }, minWords: "3" } }),
+    "utf8",
+  );
+  const pi = createPi(); extension(pi);
+  try {
+    const ctx = createCtx(cwd);
+    await pi.state.handlers.get("session_start")({}, ctx);
+
+    const warnings = ctx.state.notifications.filter((n) => n.type === "warning");
+    assert.equal(warnings.length, 1, "one bounded startup report, not one notification per key");
+    const message = warnings[0].message;
+    assert.match(message, /pi-lingua\.target_lang: unknown key, ignored; using defaults/);
+    assert.match(message, /pi-lingua\.sinks\.reviewlog: unknown key, ignored; using defaults/);
+    assert.match(message, /pi-lingua\.minWords: unusable value "3"; using fallback 3/);
+
+    // The config itself keeps loading: defaults everywhere, no throw, no session failure.
+    const status = pi.state.commands.find((command) => command.name === "lingua:status");
+    await status.handler("", ctx);
+    const detail = ctx.state.notifications.at(-1).message;
+    assert.match(detail, /ignored settings \(3\):/);
+    assert.match(detail, /pi-lingua\.target_lang: unknown key/);
+    assert.match(detail, /pi-lingua\.minWords: unusable value "3"/);
+    assert.match(detail, /languages: en \(target\)/);
+
+    // A clean block neither notifies at startup nor adds a status line.
+    writeFileSync(agentSettings, JSON.stringify({ "pi-lingua": { targetLanguage: "fr" } }), "utf8");
+    const ctx2 = createCtx(cwd);
+    await pi.state.handlers.get("session_start")({}, ctx2);
+    assert.equal(ctx2.state.notifications.length, 0);
+    await status.handler("", ctx2);
+    assert.doesNotMatch(ctx2.state.notifications.at(-1).message, /ignored settings/);
+  } finally {
+    await pi.state.handlers.get("session_shutdown")({}, createCtx(cwd));
+    rmSync(agentSettings, { force: true });
+  }
+});
