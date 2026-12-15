@@ -205,6 +205,18 @@ The same sink writes it. One file per day, with frontmatter, so it is readable a
 greppable as text. Each review stays one section: a newline inside the prompt or a model-written
 field becomes a space, so text you paste cannot forge a heading or a new bullet.
 
+The frontmatter names the pair of the day's first review, as `target_language` and `native_language`.
+A day that mixes two pairs — you study two, or you change `nativeLanguage` after a settings tweak —
+adds the second one as `target_language_alt` and `native_language_alt`, so the note's properties stay
+true whatever its sections hold. The alt properties stay single values instead of turning
+`target_language` into a list, which keeps one Obsidian property type per key across the vault; a day
+that mixes three or more pairs names the first two. Every section keeps the labels of the review that
+produced it. Only the four language properties are read, so anything else you add to the block —
+`tags:`, a comment, an unindented `- study` line, a property name in quotes — is kept byte-identical.
+A log whose frontmatter cannot be parsed (unterminated, a stray line, a block scalar, an unmatched
+quote, a collection, a language property named twice) is left untouched and reported as a failed
+sink rather than gaining a section the properties would contradict.
+
 ### Anki
 
 `/lingua:card` pushes the current vocabulary suggestions. With `mode: "ankiconnect"` (the default) it

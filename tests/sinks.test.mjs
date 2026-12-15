@@ -699,3 +699,255 @@ test("the markdown-log sink writes a safely quoted header for unusual labels", a
   const frontmatter = content.slice(0, content.indexOf("\n---\n\n"));
   assert.equal(frontmatter.match(/^extra:/gm), null);
 });
+
+function frontmatter(...lines) {
+  return `${["---", ...lines, "---"].join("\n")}\n\n`;
+}
+
+function frenchReview(overrides = {}) {
+  return review({
+    prompt: "réparer le bug de connexion",
+    targetLanguageName: "French",
+    targetLanguageTag: "fr",
+    ...overrides,
+  });
+}
+
+test("a day that keeps one pair writes byte-identical output", async () => {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-one-pair-")));
+  const morning = review();
+  const afternoon = review({ language: "target", prompt: "the bug of login", createdAt: "2026-09-21T10:30:00.000Z" });
+
+  await markdownLogSink.write(morning, config);
+  const result = await markdownLogSink.write(afternoon, config);
+  assert.equal(result.status, "written");
+
+  assert.equal(
+    readFileSync(result.path, "utf8"),
+    renderReviewLogHeader(morning) + renderReviewLogSection(morning) + renderReviewLogSection(afternoon),
+  );
+  assert.doesNotMatch(readFileSync(result.path, "utf8"), /_alt:/, "one pair needs no alt property");
+});
+
+test("switching the pair mid-day names both pairs and leaves the sections alone", async () => {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-two-pairs-")));
+  const morning = review();
+  const afternoon = frenchReview({ createdAt: "2026-09-21T10:30:00.000Z" });
+
+  await markdownLogSink.write(morning, config);
+  const result = await markdownLogSink.write(afternoon, config);
+  assert.equal(result.status, "written");
+
+  const date = localDateKey(morning.createdAt);
+  assert.equal(
+    readFileSync(result.path, "utf8"),
+    frontmatter(
+      `date: ${date}`,
+      "target_language: English",
+      "native_language: Japanese",
+      "target_language_alt: French",
+      "native_language_alt: Japanese",
+    ) + renderReviewLogSection(morning) + renderReviewLogSection(afternoon),
+    "each section keeps the labels of the review that produced it",
+  );
+});
+
+test("switching back to the first pair neither duplicates nor drops a pair", async () => {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-switch-back-")));
+  const morning = review();
+  const afternoon = frenchReview({ createdAt: "2026-09-21T10:30:00.000Z" });
+  const evening = review({ language: "target", prompt: "close the issue", createdAt: "2026-09-21T11:45:00.000Z" });
+
+  await markdownLogSink.write(morning, config);
+  const switched = await markdownLogSink.write(afternoon, config);
+  const before = readFileSync(switched.path, "utf8");
+
+  const result = await markdownLogSink.write(evening, config);
+  assert.equal(result.status, "written");
+
+  const content = readFileSync(result.path, "utf8");
+  assert.equal(content.slice(0, before.length), before, "the recorded pairs and both first sections stay put");
+  assert.equal(content.slice(before.length), renderReviewLogSection(evening));
+  assert.equal(content.match(/^target_language: /gm).length, 1);
+  assert.equal(content.match(/^target_language_alt: French$/gm).length, 1);
+  assert.equal(content.match(/^native_language_alt: Japanese$/gm).length, 1);
+});
+
+test("a malformed label stays a quoted scalar in the alt pair too", async () => {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-alt-quoted-")));
+  const odd = review({
+    targetLanguageName: 'French: formal # "x"\nextra: 1',
+    createdAt: "2026-09-21T10:30:00.000Z",
+  });
+
+  await markdownLogSink.write(review(), config);
+  const result = await markdownLogSink.write(odd, config);
+  assert.equal(result.status, "written");
+
+  const content = readFileSync(result.path, "utf8");
+  assert.match(
+    content,
+    /\ntarget_language_alt: "French: formal # \\"x\\"\\nextra: 1"\nnative_language_alt: Japanese\n---\n\n/,
+  );
+  const block = content.slice(0, content.indexOf("\n---\n\n"));
+  assert.equal(block.match(/^extra:/gm), null, "a quoted label cannot add a property of its own");
+  assert.equal(content.match(/^---$/gm).length, 2, "exactly one frontmatter block");
+});
+
+test("a rewrite keeps the properties the user added to the block", async () => {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-user-tags-")));
+  await markdownLogSink.write(review(), config);
+  const path = reviewLogPath(config, review());
+  writeFileSync(
+    path,
+    readFileSync(path, "utf8").replace("\n---\n", "\n# added by hand\ntags:\n  - study\nreview source: prompt\n---\n"),
+    "utf8",
+  );
+
+  const result = await markdownLogSink.write(frenchReview({ createdAt: "2026-09-21T10:30:00.000Z" }), config);
+  assert.equal(result.status, "written");
+  assert.match(
+    readFileSync(path, "utf8"),
+    /^---\ndate: [^\n]*\ntarget_language: English\nnative_language: Japanese\ntarget_language_alt: French\nnative_language_alt: Japanese\n# added by hand\ntags:\n  - study\nreview source: prompt\n---\n\n## /,
+  );
+});
+
+test("a block the user edited keeps its valid YAML and its labels", async () => {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-hand-edited-")));
+  const path = reviewLogPath(config, review());
+  const date = localDateKey(review().createdAt);
+  writeFileSync(
+    path,
+    frontmatter(
+      `date: ${date}`,
+      "target_language: English # learning",
+      "'native_language': Japanese",
+      "tags:",
+      "- study",
+      "weekly: 2",
+    ) + renderReviewLogSection(review()),
+    "utf8",
+  );
+
+  const result = await markdownLogSink.write(frenchReview({ createdAt: "2026-09-21T10:30:00.000Z" }), config);
+  assert.equal(result.status, "written");
+  assert.equal(
+    readFileSync(path, "utf8"),
+    frontmatter(
+      `date: ${date}`,
+      "target_language: English # learning",
+      "'native_language': Japanese",
+      "target_language_alt: French",
+      "native_language_alt: Japanese",
+      "tags:",
+      "- study",
+      "weekly: 2",
+    ) + renderReviewLogSection(review()) + renderReviewLogSection(frenchReview({ createdAt: "2026-09-21T10:30:00.000Z" })),
+    "a trailing comment, a quoted key and an unindented sequence are all still YAML",
+  );
+});
+
+test("a trailing comment does not make the same pair look like a second one", async () => {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-comment-pair-")));
+  const path = reviewLogPath(config, review());
+  const date = localDateKey(review().createdAt);
+  const before = frontmatter(
+    `date: ${date}`,
+    "target_language: English # learning",
+    "native_language: Japanese # native",
+  ) + renderReviewLogSection(review());
+  writeFileSync(path, before, "utf8");
+
+  const result = await markdownLogSink.write(review({ createdAt: "2026-09-21T10:30:00.000Z" }), config);
+  assert.equal(result.status, "written");
+
+  const content = readFileSync(path, "utf8");
+  assert.equal(content.slice(0, before.length), before, "the block is not rewritten for the same pair");
+  assert.doesNotMatch(content, /_alt:/, "one pair needs no alt property");
+});
+
+test("a log file the user wrote without frontmatter keeps appending sections", async () => {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-no-frontmatter-")));
+  const path = reviewLogPath(config, review());
+  writeFileSync(path, "## 08:00 · hand written\n", "utf8");
+
+  const result = await markdownLogSink.write(review(), config);
+  assert.equal(result.status, "written");
+  assert.equal(readFileSync(path, "utf8"), `## 08:00 · hand written\n${renderReviewLogSection(review())}`);
+});
+
+for (const [name, content] of [
+  [
+    "an unterminated quoted label",
+    '---\ndate: 2026-09-21\ntarget_language: "English\nnative_language: Japanese\n---\n\n## 09:12 · Japanese → English\n',
+  ],
+  [
+    "no closing delimiter",
+    "---\ndate: 2026-09-21\ntarget_language: English\nnative_language: Japanese\n\n## 09:12 · Japanese → English\n",
+  ],
+  [
+    "a line that is not a key: value entry",
+    "---\ndate: 2026-09-21\nbroken line\ntarget_language: English\nnative_language: Japanese\n---\n\n",
+  ],
+  [
+    "a label that is a collection",
+    "---\ndate: 2026-09-21\ntarget_language: [English, French]\nnative_language: Japanese\n---\n\n",
+  ],
+  [
+    "a label with no value",
+    "---\ndate: 2026-09-21\ntarget_language:\nnative_language: Japanese\n---\n\n",
+  ],
+  [
+    "a label with a block scalar",
+    "---\ndate: 2026-09-21\ntarget_language: English\nnative_language: |-\n  Japanese\n---\n\n",
+  ],
+  [
+    "an unmatched single quote",
+    "---\ndate: 2026-09-21\ntarget_language: 'English\nnative_language: Japanese\n---\n\n",
+  ],
+  [
+    "text after a closed quoted scalar",
+    '---\ndate: 2026-09-21\ntarget_language: "English" French\nnative_language: Japanese\n---\n\n',
+  ],
+  [
+    "a language property named twice",
+    "---\ndate: 2026-09-21\ntarget_language: English\ntarget_language: French\nnative_language: Japanese\n---\n\n",
+  ],
+]) {
+  test(`a frontmatter block with ${name} fails the write and appends nothing`, async () => {
+    const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-corrupt-")));
+    const path = reviewLogPath(config, review());
+    writeFileSync(path, content, "utf8");
+
+    const result = await markdownLogSink.write(review(), config);
+    assert.equal(result.status, "failed");
+    assert.match(result.detail, /frontmatter/);
+    assert.equal(readFileSync(path, "utf8"), content, "an unparseable block is left untouched");
+  });
+}
+
+test("a concurrent pair switch cannot interleave with an append", async () => {
+  const config = tempConfig(mkdtempSync(join(tmpdir(), "pi-lingua-concurrent-pair-")));
+  const morning = review({ prompt: "first pair review" });
+  await markdownLogSink.write(morning, config);
+  const path = reviewLogPath(config, morning);
+
+  const results = await Promise.all([
+    markdownLogSink.write(frenchReview({ createdAt: "2026-09-21T10:30:00.000Z" }), config),
+    markdownLogSink.write(
+      review({ prompt: "German review", targetLanguageName: "German", targetLanguageTag: "de", createdAt: "2026-09-21T11:00:00.000Z" }),
+      config,
+    ),
+  ]);
+  assert.deepEqual(results.map((result) => result.status), ["written", "written"]);
+
+  const content = readFileSync(path, "utf8");
+  assert.match(content, /^---\n/, "the frontmatter stays at the top");
+  assert.equal(content.match(/^---$/gm).length, 2, "one frontmatter block, however the two writes land");
+  assert.equal(content.match(/^target_language_alt: (French|German)$/gm).length, 1, "one recorded second pair");
+  assert.equal(content.match(/^## /gm).length, 3);
+  const first = content.indexOf("first pair review");
+  assert.ok(first > -1, "the section written before both concurrent writes is still there");
+  assert.ok(first < content.indexOf("réparer le bug de connexion"), "no section lands inside another");
+  assert.ok(first < content.indexOf("German review"), "no section lands inside another");
+});

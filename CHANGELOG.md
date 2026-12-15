@@ -15,6 +15,27 @@ This project follows semantic versioning.
   uses `SessionManager`, and never references OpenRouter API names. The behavior-v2 smoke evidence
   is regenerated from an actual Pi 1.8.0 run.
 
+## [0.6.15] - 2026-12-14
+
+### Fixed
+
+- Keep the daily review log's frontmatter matching the language pair the note actually holds.
+  `renderReviewLogHeader` wrote `target_language` / `native_language` from the day's first review and
+  every later section was appended with no header, so switching pairs inside one day — studying two
+  pairs, or changing `nativeLanguage` after a settings tweak — left an Obsidian note whose properties
+  claimed one pair while half its sections used another. An appended review whose labels differ from
+  the pair the frontmatter records now rewrites only the YAML block, inside the existing per-path
+  write lock and in the same write as its section, and names the second pair as `target_language_alt`
+  / `native_language_alt`. The alt properties stay single scalars instead of turning
+  `target_language` into a list, so the property keeps one Obsidian type in every note of the vault;
+  a day that mixes three or more pairs names the first two. Sections are untouched, properties the
+  user added to the block survive the rewrite — including trailing comments, quoted property names
+  and unindented YAML sequences — a day that keeps one pair writes byte-identical output, and
+  `yamlScalar` still quotes a malformed label in every pair entry. A block that cannot be parsed
+  (unterminated, a stray line, a block scalar, an unmatched quote, a collection, or a language
+  property named twice) leaves the file untouched and reports a `failed` sink result instead of
+  appending a mismatched pair.
+
 ## [0.6.14] - 2026-12-10
 
 ### Fixed
