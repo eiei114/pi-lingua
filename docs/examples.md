@@ -164,3 +164,18 @@ section the properties would contradict.
 
 Language values accept either a tag (`fr`) or a name (`French`). Supported languages are listed in
 `lib/languages.ts`; each entry declares the scripts used to tell the two languages apart locally.
+
+## When a settings key is ignored
+
+An unknown key (including a wrong-cased one) or a value the key cannot use never blocks the
+session — the fallback stays in use — but it is reported once at session start:
+
+```
+pi-lingua.sinks.reviewlog: unknown key, ignored; using defaults
+pi-lingua.minWords: unusable value "3"; using fallback 3
+```
+
+The startup report shows at most 10 lines and summarises the rest as `(+N more)`.
+`/lingua:status` lists every ignored key under `ignored settings (N):`, so a setting that
+"does nothing" can be traced to the exact key or value that was rejected. A clean block
+reports nothing, and a missing settings file stays silent.

@@ -26,6 +26,8 @@ export interface LinguaStats {
 
 export interface LinguaCommandDeps {
   getConfig(ctx: ExtensionCommandContext): LinguaConfig;
+  /** One line per settings key or value that was ignored while resolving the config. */
+  getSettingsWarnings(ctx: ExtensionCommandContext): string[];
   isEnabled(ctx: ExtensionCommandContext): boolean;
   /** Writes values into Pi's settings files so the next session starts with them. */
   persistSettings(changes: readonly LinguaSettingsChange[], ctx: ExtensionCommandContext): SettingsWrite[];
@@ -89,6 +91,8 @@ export interface StatusInput {
   settingsFile?: string;
   /** True when a project settings file exists; its Lingua block is always ignored. */
   projectSettingsIgnored?: boolean;
+  /** One line per ignored settings key or unusable value; omitted or empty stays silent. */
+  settingsWarnings?: readonly string[];
 }
 
 export function formatStatus(input: StatusInput): string {
@@ -113,6 +117,11 @@ export function formatStatus(input: StatusInput): string {
 
   const ignored = input.projectSettingsIgnored ? " · project Lingua settings are ignored (global only)" : "";
   lines.push(`settings file: ${input.settingsFile ?? "(global)"}${ignored}`);
+
+  if (input.settingsWarnings && input.settingsWarnings.length > 0) {
+    lines.push(`ignored settings (${input.settingsWarnings.length}):`);
+    for (const warning of input.settingsWarnings) lines.push(`  ${warning}`);
+  }
 
   const log = config.sinks.reviewLog;
   lines.push(
@@ -230,6 +239,7 @@ export function registerLinguaCommands(pi: ExtensionAPI, deps: LinguaCommandDeps
           enabledSource: owner && ownerCounts ? displaySettingsPath(owner, ctx.cwd) : undefined,
           settingsFile: displaySettingsPath("global", ctx.cwd),
           projectSettingsIgnored: hasProjectSettings(ctx.cwd),
+          settingsWarnings: deps.getSettingsWarnings(ctx),
         }),
         "info",
       );

@@ -109,7 +109,7 @@ the current session.
 | `/lingua:card` | Send the most recent vocabulary suggestions to Anki |
 | `/lingua:off` | Stop reviewing, clear the widget, and save that for new sessions |
 | `/lingua:on` | Resume reviewing and save that for new sessions |
-| `/lingua:status` | Review counts, the reason and measured detail of the last skip, sinks, the Reviewer Model in use, and the settings file in use |
+| `/lingua:status` | Review counts, the reason and measured detail of the last skip, sinks, the Reviewer Model in use, the settings file in use, and any ignored settings keys |
 | `/lingua:configure` | Print the shared settings block for the agent settings file |
 | `/lingua:model` | Pick the Reviewer Model with Pi's model selector |
 | `/lingua:effort` | Pick reviewer thinking effort with Pi's thinking selector (does not change task-run thinking) |
@@ -167,6 +167,13 @@ to the agent settings file explicitly; there is no automatic migration.
 | `reviewer` | The Reviewer Model. Omit to use the session model. |
 | `sinks.reviewLog.dir` | Where the markdown review log goes. Point it at an Obsidian folder to get vault notes. |
 | `sinks.anki.enabled` | Off by default. Anki only ever receives cards you ask for. |
+
+Keys are read exactly as spelled above. An unknown key — including a wrong-cased one such as
+`reviewlog` instead of `reviewLog` — or a value the key cannot use (`"minWords": "3"`) is ignored
+and the fallback stays in use, but not silently: session start reports one line per ignored key
+or value, naming the full dotted path (bounded to 10 lines, the rest summarised as `(+N more)`),
+and `/lingua:status` lists them all under `ignored settings`. A clean block reports nothing, and
+a config written for a newer version still loads.
 
 ### Where a command's change is saved
 
