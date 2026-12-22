@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 This project follows semantic versioning.
 
+## [0.7.1] - 2026-12-22
+
+### Changed
+
+- Dependabot: chore(deps-dev): bump the pi-sdk group across 1 directory with 4 updates (#46).
+
 ## [0.7.0] - 2026-12-16
 
 ### Added
